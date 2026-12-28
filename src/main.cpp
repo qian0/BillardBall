@@ -13,19 +13,20 @@
 #include "TableScene.hpp"
 #include "Physics.hpp"
 #include "AimLine.hpp"
+#include "GameState.hpp"
 #include "Table.hpp"
 #include "util.hpp"
 
 static const int WINDOW_W = 1280;
 static const int WINDOW_H = 720;
 
-enum class Mode { Aiming, InMotion };
-
 // Bundles mutable input state that GLFW callbacks need to share with the main loop.
 struct AppContext
 {
     Camera *camera;
     Physics *physics;
+    GameState *game;
+    const BallScene *ballScene;
     glm::mat4 projection = glm::mat4(1.0f);
     int windowW = WINDOW_W;
     int windowH = WINDOW_H;
@@ -33,7 +34,6 @@ struct AppContext
     bool rightMouseDown = false;
     double lastMouseX = 0.0;
     double lastMouseY = 0.0;
-    Mode mode = Mode::Aiming;
     glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
     float power = 4.5f;              // impulse magnitude (m/s); scroll wheel adjusts this
     float spin  = 0.0f;              // follow (+1) / draw (-1); Up/Down arrows adjust
@@ -46,14 +46,26 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
     }
-    if (ctx->mode == Mode::Aiming && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
+    if (key == GLFW_KEY_R && action == GLFW_PRESS) {
+        for (int i = 0; i < 16; ++i) {
+            ctx->physics->balls[i] = {
+                ctx->ballScene->balls[i].pos,
+                glm::vec3(0.0f),
+                glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                Table::kBallR, 1.0f, false
+            };
+        }
+        ctx->game->reset();
+        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+    }
+    if (ctx->game->phase == TurnPhase::Aiming && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
         if (key == GLFW_KEY_UP)   { ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f); }
         if (key == GLFW_KEY_DOWN) { ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f); }
     }
-    if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->mode == Mode::Aiming) {
+    if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->game->phase == TurnPhase::Aiming) {
+        ctx->game->beginShot(*ctx->physics);
         Physics::applyCueStrike(ctx->physics->balls[0], ctx->aimDir, ctx->power, ctx->spin);
-        ctx->mode = Mode::InMotion;
-        glfwSetWindowTitle(window, "BillardBall \xe2\x80\x94 M6  [balls in motion\xe2\x80\xa6]");
+        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
     }
 }
 
@@ -135,7 +147,7 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     ctx->lastMouseY = y;
 
     // Update aim direction from cursor, regardless of button state.
-    if (ctx->mode == Mode::Aiming) {
+    if (ctx->game->phase == TurnPhase::Aiming) {
         glm::vec3 tablePoint;
         if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
                                *ctx->camera, ctx->projection, tablePoint)) {
@@ -153,8 +165,9 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
 static void onScroll(GLFWwindow *window, double /*xOffset*/, double yOffset)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
-    if (ctx->mode == Mode::Aiming) {
+    if (ctx->game->phase == TurnPhase::Aiming) {
         ctx->power = glm::clamp(ctx->power + 0.5f * static_cast<float>(yOffset), 0.5f, 10.0f);
+        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
     } else {
         ctx->camera->onScroll(static_cast<float>(yOffset));
     }
@@ -221,9 +234,16 @@ int main()
         };
     }
 
+    GameState game;
+    for (int i = 0; i < 16; ++i) {
+        game.ballNumbers[i] = ballScene.balls[i].number;
+    }
+
     AppContext ctx;
     ctx.camera     = &camera;
     ctx.physics    = &physics;
+    ctx.game       = &game;
+    ctx.ballScene  = &ballScene;
     ctx.projection = glm::perspective(
         glm::radians(45.0f),
         static_cast<float>(WINDOW_W) / WINDOW_H,
@@ -263,12 +283,12 @@ int main()
             accumulator -= Physics::kDt;
         }
 
-        // Transition back to aiming once all balls have stopped
-        if (ctx.mode == Mode::InMotion && physics.allAtRest()) {
+        // Resolve shot once all balls have stopped
+        if (game.phase == TurnPhase::InMotion && physics.allAtRest()) {
             physics.stopAll();
-            ctx.mode = Mode::Aiming;
-            glfwSetWindowTitle(window,
-                "BillardBall \xe2\x80\x94 M6  [mouse=aim | scroll=power | up/down=spin | Space=shoot]");
+            game.resolveShot(physics);
+            std::cout << game.statusMessage << '\n';
+            glfwSetWindowTitle(window, game.windowTitle(ctx.power, ctx.spin).c_str());
         }
 
         glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
@@ -280,7 +300,7 @@ int main()
         tableScene.draw(flat, view, ctx.projection, kLightDir);
         ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
-        if (ctx.mode == Mode::Aiming) {
+        if (game.phase == TurnPhase::Aiming) {
             glm::vec3 cbPos = physics.balls[0].pos;
             glm::vec3 lineEnd = cbPos
                 + glm::vec3(ctx.aimDir.x, 0.0f, ctx.aimDir.y) * ctx.power * 0.4f;
