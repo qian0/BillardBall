@@ -1,7 +1,7 @@
 # BillardBall
 
 A 3D billiard ball game built with OpenGL 3.3 + GLFW + GLM on Linux.
-Currently at **M8 (Visual Polish)** — playable 8-ball game with sliding/rolling friction & spin (M6), 6 pockets & rules (M7), procedural pockets, blob shadows & wood/felt grain (M8).
+Currently at **M8 (Visual Polish)** — playable 8-ball game with sliding/rolling friction & spin (M6), 6 pockets & rules (M7), notched pocket cushions, `BallInHand` cue placement after scratches, procedural pockets, blob shadows, wood/felt grain, and procedural collision audio via vendored `miniaudio` (M8).
 
 ## Dependencies
 
@@ -55,7 +55,8 @@ ctest --test-dir build --output-on-failure
 | Scroll wheel | Adjust shot power while aiming; zoom camera while balls are in motion |
 | Mouse move | Aim cue ball along table plane |
 | Up / Down | Adjust top-spin / back-spin while aiming |
-| Space | Shoot cue ball |
+| Space | Shoot cue ball (or confirm placement during `BallInHand`) |
+| Left click / Enter | Place cue ball during `BallInHand` after a scratch |
 | R | Restart game |
 
 ## Project Layout
@@ -71,6 +72,8 @@ BillardBall/
 │   ├── Shader.hpp/cpp        # GLSL program wrapper + uniform setters
 │   ├── Texture.hpp/cpp       # 2D GL texture upload and bind
 │   ├── BallTexture.hpp/cpp   # runtime numbered ball texture via stb_truetype
+│   ├── GameState.hpp/cpp     # pure C++ 8-ball rules engine (turns, BallInHand, HUD)
+│   ├── Audio.hpp/cpp         # procedural collision audio via vendored miniaudio
 │   ├── Table.hpp             # table dimension constants (kLength, kWidth, kBallR …)
 │   └── util.hpp              # chdirToExe() — portable asset path helper
 ├── shaders/
@@ -82,6 +85,8 @@ BillardBall/
 │   └── m3/                   # M3 isolated tests + shaders
 │       └── m3_1_ballOnTable  # one ball on a surface with orientation marker
 ├── assets/fonts/             # DejaVuSans-Bold.ttf (ball number labels)
-├── third_party/stb/          # stb_truetype.h (vendored)
+├── third_party/
+│   ├── miniaudio/            # miniaudio.h (vendored single-header audio)
+│   └── stb/                  # stb_truetype.h (vendored)
 └── plan/                     # architecture doc, milestone plan, progress log
 ```

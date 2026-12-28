@@ -6,7 +6,7 @@
 
 A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linux.
 
-- **Current `main`:** M8 (Visual polish: procedural pockets, soft blob shadows, felt/wood grain on top of M7 8-ball rules).
+- **Current `main`:** M8 (Visual polish: procedural pockets, soft blob shadows, felt/wood grain, notched pocket cushions, `TurnPhase::BallInHand` cue placement, and procedural `miniaudio` collision audio via `src/Audio.hpp/.cpp` on top of M7 8-ball rules).
 
 ## Stack & Dependencies
 
@@ -14,12 +14,15 @@ A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linu
 - **Graphics / Window:** OpenGL 3.3 core, GLFW 3.3 (`find_package(glfw3 3.3 REQUIRED)`), GLAD (vendored under `third_party/glad/`).
 - **Math:** GLM 1.0.1 (`FetchContent` from GitHub at configure time).
 - **Text / Fonts:** `third_party/stb/stb_truetype.h` + `assets/fonts/DejaVuSans-Bold.ttf` for runtime numbered ball decals.
+- **Audio:** `third_party/miniaudio/miniaudio.h` (vendored single-header) for procedural collision audio in the `BillardBall` executable only (headless tests have zero audio dependency).
 
 ## Source Modules (`src/`)
 
 - `main.cpp` — GLFW window, OpenGL context, input callbacks, fixed-timestep physics loop (120 Hz), render loop.
 - `Table.hpp` — Table dimensions and ball radius constants (`kLength`, `kWidth`, `kBallR`, cushion bounds).
 - `Physics.hpp/.cpp` — Fixed-timestep rigid-body physics (`step()`, `allAtRest()`, `stopAll()`, `applyCueStrike()`, sliding/rolling friction, angular velocity & partial spin transfer).
+- `GameState.hpp/.cpp` — Pure C++ 8-ball rules engine (turns, group assignment, pockets, `TurnPhase::BallInHand` cue placement, win/loss detection, HUD formatting).
+- `Audio.hpp/.cpp` — Procedural collision audio engine backed by vendored `third_party/miniaudio/miniaudio.h` (ball-ball click, cushion thud, pocket drop; graceful no-op without audio hardware).
 - `BallScene.hpp/.cpp` — 16 balls in rack formation, textures, draw calls.
 - `TableScene.hpp/.cpp` — Felt surface and four cushion boxes, draw calls.
 - `Mesh.hpp/.cpp` — VAO/VBO/EBO wrapper and procedural `uvSphere`, `quad`, `box` generators.
