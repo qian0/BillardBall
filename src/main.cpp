@@ -43,6 +43,17 @@ struct AppContext
     float spin  = 0.0f;              // follow (+1) / draw (-1); Up/Down arrows adjust
 };
 
+// Returns the ball array index of the cue ball (number 0), defaulting to 0.
+static int cueBallIndex(const GameState &game)
+{
+    for (int i = 0; i < 16; ++i) {
+        if (game.ballNumbers[i] == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
 // GLFW keyboard callback — Escape quits; Space fires the cue ball in the aimed direction.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
@@ -68,14 +79,15 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
     }
     if (ctx->game->phase == TurnPhase::BallInHand && action == GLFW_PRESS
         && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE)) {
-        if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[0].pos)) {
+        const int cueIdx = cueBallIndex(*ctx->game);
+        if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[cueIdx].pos)) {
             glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
         }
         return;
     }
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->game->phase == TurnPhase::Aiming) {
         ctx->game->beginShot(*ctx->physics);
-        Physics::applyCueStrike(ctx->physics->balls[0], ctx->aimDir, ctx->power, ctx->spin);
+        Physics::applyCueStrike(ctx->physics->balls[cueBallIndex(*ctx->game)], ctx->aimDir, ctx->power, ctx->spin);
         glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
     }
 }
@@ -110,7 +122,8 @@ static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods
         } else if (action == GLFW_RELEASE) {
             ctx->mouseDown = false;
             if (ctx->game->phase == TurnPhase::BallInHand && !ctx->leftDragged) {
-                if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[0].pos)) {
+                const int cueIdx = cueBallIndex(*ctx->game);
+                if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[cueIdx].pos)) {
                     glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
                 }
             }
@@ -185,9 +198,10 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
                 glm::clamp(tablePoint.z, -maxZ, maxZ)
             );
             if (ctx->game->isValidCuePlacement(*ctx->physics, candidate)) {
-                ctx->physics->balls[0].pos = candidate;
-                ctx->physics->balls[0].vel = glm::vec3(0.0f);
-                ctx->physics->balls[0].angVel = glm::vec3(0.0f);
+                const int cueIdx = cueBallIndex(*ctx->game);
+                ctx->physics->balls[cueIdx].pos = candidate;
+                ctx->physics->balls[cueIdx].vel = glm::vec3(0.0f);
+                ctx->physics->balls[cueIdx].angVel = glm::vec3(0.0f);
             }
         }
         return;
@@ -198,7 +212,7 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
         glm::vec3 tablePoint;
         if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
                                *ctx->camera, ctx->projection, tablePoint)) {
-            glm::vec3 cbPos = ctx->physics->balls[0].pos;
+            glm::vec3 cbPos = ctx->physics->balls[cueBallIndex(*ctx->game)].pos;
             glm::vec2 toPoint(tablePoint.x - cbPos.x, tablePoint.z - cbPos.z);
             float len = glm::length(toPoint);
             if (len > 1e-4f) {
@@ -355,7 +369,7 @@ int main()
         ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
         if (game.phase == TurnPhase::Aiming) {
-            glm::vec3 cbPos = physics.balls[0].pos;
+            glm::vec3 cbPos = physics.balls[cueBallIndex(game)].pos;
             glm::vec3 lineEnd = cbPos
                 + glm::vec3(ctx.aimDir.x, 0.0f, ctx.aimDir.y) * ctx.power * 0.4f;
             aimLine.update(cbPos, lineEnd);
@@ -365,6 +379,7 @@ int main()
         glfwSwapBuffers(window);
     }
 
+    physics.onCollision = nullptr;
     audio.shutdown();
     aimLine.destroy();
     ballScene.destroy();
