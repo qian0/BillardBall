@@ -8,7 +8,8 @@
 #include "Table.hpp"
 
 // Base colour for each ball number (0 = cue ball, 1–15 = object balls).
-// Stripes 9–15 share RGB with their solid counterparts; visual distinction comes in M8.
+// Stripes 9–15 share RGB with their solid counterparts; distinct white polar caps
+// are rendered in phong.frag via the uIsStripe uniform.
 static const glm::vec3 kBallColor[16] = {
     {1.00f, 1.00f, 1.00f},  // 0  cue
     {0.95f, 0.80f, 0.00f},  // 1  yellow
@@ -91,6 +92,7 @@ void BallScene::draw(Shader &shader, const glm::mat4 &view, const glm::mat4 &pro
     for (int i = 0; i < 16; ++i) {
         textures[i].bind(0);
         shader.setVec3("uColor", balls[i].color);
+        shader.setInt("uIsStripe", balls[i].number >= 9 ? 1 : 0);
         glm::mat4 model = glm::translate(glm::mat4(1.0f), balls[i].pos);
         model = glm::scale(model, glm::vec3(Table::kBallR));
         shader.setMat4("uModel", model);
@@ -114,6 +116,7 @@ void BallScene::draw(Shader &shader, const glm::mat4 &view, const glm::mat4 &pro
         if (states[i].pocketed) { continue; }
         textures[i].bind(0);
         shader.setVec3("uColor", balls[i].color);
+        shader.setInt("uIsStripe", balls[i].number >= 9 ? 1 : 0);
         glm::mat4 model = glm::translate(glm::mat4(1.0f), states[i].pos)
                         * glm::mat4_cast(states[i].rotation)
                         * glm::scale(glm::mat4(1.0f), glm::vec3(Table::kBallR));
