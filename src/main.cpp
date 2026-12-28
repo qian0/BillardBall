@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <iomanip>
 #include <iostream>
 
 #include "Shader.hpp"
@@ -33,15 +35,39 @@ struct AppContext
     int windowH = WINDOW_H;
     bool mouseDown = false;
     bool rightMouseDown = false;
+    bool middleMouseDown = false;
     bool leftDragged = false;
+    bool debugMode = false;
     double pressMouseX = 0.0;
     double pressMouseY = 0.0;
     double lastMouseX = 0.0;
     double lastMouseY = 0.0;
+    double shotStartTime = 0.0;
+    double nextStuckWarningTime = 0.0;
+    int shotBallBallHits = 0;
+    int shotCushionHits = 0;
+    int shotPocketEvents = 0;
     glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
-    float power = 4.5f;              // impulse magnitude (m/s); scroll wheel adjusts this
+    float power = 4.5f;              // impulse magnitude (m/s); Shift+Scroll or W/S adjusts this
     float spin  = 0.0f;              // follow (+1) / draw (-1); Up/Down arrows adjust
 };
+
+static const char *phaseName(TurnPhase phase)
+{
+    switch (phase) {
+        case TurnPhase::Aiming:     return "Aiming";
+        case TurnPhase::InMotion:   return "InMotion";
+        case TurnPhase::BallInHand: return "BallInHand";
+        case TurnPhase::GameOver:   return "GameOver";
+    }
+    return "Unknown";
+}
+
+static bool isShiftHeld(GLFWwindow *window)
+{
+    return glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+        || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+}
 
 // Returns the ball array index of the cue ball (number 0), defaulting to 0.
 static int cueBallIndex(const GameState &game)
@@ -54,12 +80,54 @@ static int cueBallIndex(const GameState &game)
     return 0;
 }
 
-// GLFW keyboard callback — Escape quits; Space fires the cue ball in the aimed direction.
+static void fireShot(AppContext &ctx, GLFWwindow *window)
+{
+    ctx.game->beginShot(*ctx.physics);
+    Physics::applyCueStrike(ctx.physics->balls[cueBallIndex(*ctx.game)], ctx.aimDir, ctx.power, ctx.spin);
+    ctx.shotStartTime = glfwGetTime();
+    ctx.nextStuckWarningTime = ctx.shotStartTime + 10.0;
+    ctx.shotBallBallHits = 0;
+    ctx.shotCushionHits = 0;
+    ctx.shotPocketEvents = 0;
+    glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spin).c_str());
+    if (ctx.debugMode) {
+        std::cout << "[DEBUG] Shot fired: P" << (ctx.game->currentPlayer + 1)
+                  << " power=" << ctx.power
+                  << " spin=" << ctx.spin
+                  << " aimDir=(" << ctx.aimDir.x << ", " << ctx.aimDir.y << ")\n";
+    }
+}
+
+static void confirmCuePlacement(AppContext &ctx, GLFWwindow *window)
+{
+    const int cueIdx = cueBallIndex(*ctx.game);
+    const glm::vec3 pos = ctx.physics->balls[cueIdx].pos;
+    if (ctx.game->placeCueBall(*ctx.physics, pos)) {
+        glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spin).c_str());
+        if (ctx.debugMode) {
+            std::cout << "[DEBUG] Cue ball placed at ("
+                      << pos.x << ", " << pos.y << ", " << pos.z << ")\n";
+        }
+    } else if (ctx.debugMode) {
+        std::cout << "[DEBUG] Invalid cue ball placement attempt at ("
+                  << pos.x << ", " << pos.y << ", " << pos.z << ")\n";
+    }
+}
+
+// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; W/S power; Up/Down spin; Space shoots.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
+    }
+    if (key == GLFW_KEY_D && action == GLFW_PRESS) {
+        ctx->debugMode = !ctx->debugMode;
+        std::cout << "[DEBUG] Debug logging " << (ctx->debugMode ? "ON" : "OFF") << '\n';
+        if (ctx->debugMode && ctx->game->phase == TurnPhase::InMotion) {
+            double now = glfwGetTime();
+            ctx->nextStuckWarningTime = std::max(now, ctx->shotStartTime + 10.0);
+        }
     }
     if (key == GLFW_KEY_R && action == GLFW_PRESS) {
         for (int i = 0; i < 16; ++i) {
@@ -71,24 +139,39 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
             };
         }
         ctx->game->reset();
+        ctx->shotBallBallHits = 0;
+        ctx->shotCushionHits = 0;
+        ctx->shotPocketEvents = 0;
         glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        if (ctx->debugMode) {
+            std::cout << "[DEBUG] Restarted rack\n";
+        }
     }
     if (ctx->game->phase == TurnPhase::Aiming && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
-        if (key == GLFW_KEY_UP)   { ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f); }
-        if (key == GLFW_KEY_DOWN) { ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f); }
+        if (key == GLFW_KEY_W) {
+            ctx->power = glm::clamp(ctx->power + 0.5f, 0.5f, 10.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        }
+        if (key == GLFW_KEY_S) {
+            ctx->power = glm::clamp(ctx->power - 0.5f, 0.5f, 10.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        }
+        if (key == GLFW_KEY_UP) {
+            ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        }
+        if (key == GLFW_KEY_DOWN) {
+            ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        }
     }
     if (ctx->game->phase == TurnPhase::BallInHand && action == GLFW_PRESS
         && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE)) {
-        const int cueIdx = cueBallIndex(*ctx->game);
-        if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[cueIdx].pos)) {
-            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
-        }
+        confirmCuePlacement(*ctx, window);
         return;
     }
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->game->phase == TurnPhase::Aiming) {
-        ctx->game->beginShot(*ctx->physics);
-        Physics::applyCueStrike(ctx->physics->balls[cueBallIndex(*ctx->game)], ctx->aimDir, ctx->power, ctx->spin);
-        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        fireShot(*ctx, window);
     }
 }
 
@@ -108,7 +191,7 @@ static void onFramebufferResize(GLFWwindow *window, int width, int height)
     glViewport(0, 0, width, height);
 }
 
-// GLFW mouse-button callback — tracks left button for orbit, right button for pan.
+// GLFW mouse-button callback — left click fires/places; right drag orbits; middle drag pans.
 static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
@@ -121,16 +204,23 @@ static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods
             ctx->pressMouseY = ctx->lastMouseY;
         } else if (action == GLFW_RELEASE) {
             ctx->mouseDown = false;
-            if (ctx->game->phase == TurnPhase::BallInHand && !ctx->leftDragged) {
-                const int cueIdx = cueBallIndex(*ctx->game);
-                if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[cueIdx].pos)) {
-                    glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+            if (!ctx->leftDragged) {
+                if (ctx->game->phase == TurnPhase::BallInHand) {
+                    confirmCuePlacement(*ctx, window);
+                    return;
+                }
+                if (ctx->game->phase == TurnPhase::Aiming) {
+                    fireShot(*ctx, window);
                 }
             }
         }
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         ctx->rightMouseDown = (action == GLFW_PRESS);
+        glfwGetCursorPos(window, &ctx->lastMouseX, &ctx->lastMouseY);
+    }
+    if (button == GLFW_MOUSE_BUTTON_MIDDLE) {
+        ctx->middleMouseDown = (action == GLFW_PRESS);
         glfwGetCursorPos(window, &ctx->lastMouseX, &ctx->lastMouseY);
     }
 }
@@ -167,26 +257,30 @@ static bool cursorToTablePoint(double cx, double cy, int W, int H,
     return true;
 }
 
-// GLFW cursor-position callback — left drag orbits, right drag pans, cursor updates aim.
+// GLFW cursor-position callback — right drag orbits, middle/Shift+right drag pans, cursor aims/places.
 static void onCursorPos(GLFWwindow *window, double x, double y)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     float dx = static_cast<float>(x - ctx->lastMouseX);
     float dy = static_cast<float>(y - ctx->lastMouseY);
-    if (ctx->mouseDown) {
-        if (std::hypot(x - ctx->pressMouseX, y - ctx->pressMouseY) > 4.0) {
-            ctx->leftDragged = true;
-        }
-        ctx->camera->onMouseDrag(dx, dy);
+    if (ctx->mouseDown && std::hypot(x - ctx->pressMouseX, y - ctx->pressMouseY) > 4.0) {
+        ctx->leftDragged = true;
     }
-    if (ctx->rightMouseDown) {
+    const bool cameraDragging = ctx->rightMouseDown || ctx->middleMouseDown;
+    if (ctx->middleMouseDown || (ctx->rightMouseDown && isShiftHeld(window))) {
         ctx->camera->onMousePan(dx, dy);
+    } else if (ctx->rightMouseDown) {
+        ctx->camera->onMouseDrag(dx, dy);
     }
     ctx->lastMouseX = x;
     ctx->lastMouseY = y;
 
+    if (cameraDragging) {
+        return;
+    }
+
     // Preview cue ball placement while in BallInHand.
-    if (ctx->game->phase == TurnPhase::BallInHand && !ctx->mouseDown && !ctx->rightMouseDown) {
+    if (ctx->game->phase == TurnPhase::BallInHand) {
         glm::vec3 tablePoint;
         if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
                                *ctx->camera, ctx->projection, tablePoint)) {
@@ -207,7 +301,7 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
         return;
     }
 
-    // Update aim direction from cursor, regardless of button state.
+    // Update aim direction from cursor while aiming.
     if (ctx->game->phase == TurnPhase::Aiming) {
         glm::vec3 tablePoint;
         if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
@@ -222,11 +316,11 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     }
 }
 
-// GLFW scroll callback — adjusts power while aiming; zooms camera while in motion.
+// GLFW scroll callback — always zooms camera; Shift+Scroll adjusts power while aiming.
 static void onScroll(GLFWwindow *window, double /*xOffset*/, double yOffset)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
-    if (ctx->game->phase == TurnPhase::Aiming) {
+    if (isShiftHeld(window) && ctx->game->phase == TurnPhase::Aiming) {
         ctx->power = glm::clamp(ctx->power + 0.5f * static_cast<float>(yOffset), 0.5f, 10.0f);
         glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
     } else {
@@ -234,9 +328,16 @@ static void onScroll(GLFWwindow *window, double /*xOffset*/, double yOffset)
     }
 }
 
-// Entry point: full M5 scene — aim with mouse, scroll to set power, Space to shoot.
-int main()
+// Entry point: full 8-ball game loop. Pass --debug to enable verbose [DEBUG] stdout logging.
+int main(int argc, char **argv)
 {
+    bool debugMode = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--debug") == 0) {
+            debugMode = true;
+        }
+    }
+
     chdirToExe();
 
     if (!glfwInit()) {
@@ -249,7 +350,7 @@ int main()
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
     GLFWwindow *window = glfwCreateWindow(WINDOW_W, WINDOW_H,
-        "BillardBall \xe2\x80\x94 M5  [aim with mouse | scroll=power | Space=shoot]",
+        "BillardBall \xe2\x80\x94 P1 | Aim | Scroll=Zoom | Shift+Scroll/W/S=Power | LClick/Space=Shoot",
         nullptr, nullptr);
     if (!window) {
         std::cerr << "glfwCreateWindow failed\n";
@@ -268,7 +369,11 @@ int main()
 
     std::cout << "OpenGL " << glGetString(GL_VERSION)
               << "  renderer: " << glGetString(GL_RENDERER) << '\n';
-    std::cout << "Aim with mouse | scroll = power | Space = shoot\n";
+    std::cout << "Mouse=aim | LClick/Space=shoot | Scroll=zoom | Shift+Scroll/W/S=power | "
+                 "RDrag=orbit | MDrag/Shift+RDrag=pan | Up/Down=spin | R=restart | D=debug | Esc=quit\n";
+    if (debugMode) {
+        std::cout << "[DEBUG] Debug logging ON\n";
+    }
 
     glViewport(0, 0, WINDOW_W, WINDOW_H);
     glEnable(GL_DEPTH_TEST);
@@ -298,9 +403,6 @@ int main()
     // --- Audio (degrades silently if no playback device is available) ---
     Audio audio;
     audio.init();
-    physics.onCollision = [&audio](Physics::CollisionEvent event, float intensity) {
-        audio.playCollision(event, intensity);
-    };
 
     GameState game;
     for (int i = 0; i < 16; ++i) {
@@ -312,11 +414,26 @@ int main()
     ctx.physics    = &physics;
     ctx.game       = &game;
     ctx.ballScene  = &ballScene;
+    ctx.debugMode  = debugMode;
     ctx.projection = glm::perspective(
         glm::radians(45.0f),
         static_cast<float>(WINDOW_W) / WINDOW_H,
         0.1f, 100.0f
     );
+
+    physics.onCollision = [&audio, &ctx](Physics::CollisionEvent event, float intensity) {
+        audio.playCollision(event, intensity);
+        if (event == Physics::CollisionEvent::BallBall) {
+            ++ctx.shotBallBallHits;
+        } else if (event == Physics::CollisionEvent::BallCushion) {
+            ++ctx.shotCushionHits;
+        } else if (event == Physics::CollisionEvent::Pocket) {
+            ++ctx.shotPocketEvents;
+            if (ctx.debugMode) {
+                std::cout << "[DEBUG] Pocket event (intensity=" << intensity << ")\n";
+            }
+        }
+    };
 
     glfwSetWindowUserPointer(window, &ctx);
     glfwSetKeyCallback(window, onKey);
@@ -351,12 +468,58 @@ int main()
             accumulator -= Physics::kDt;
         }
 
-        // Resolve shot once all balls have stopped
-        if (game.phase == TurnPhase::InMotion && physics.allAtRest()) {
-            physics.stopAll();
-            game.resolveShot(physics);
-            std::cout << game.statusMessage << '\n';
-            glfwSetWindowTitle(window, game.windowTitle(ctx.power, ctx.spin).c_str());
+        // Resolve shot once all balls have stopped, or emit stuck diagnostic if InMotion > 10s
+        if (game.phase == TurnPhase::InMotion) {
+            if (physics.allAtRest()) {
+                const double duration = now - ctx.shotStartTime;
+                const int ballBallHits = ctx.shotBallBallHits;
+                const int cushionHits = ctx.shotCushionHits;
+                const int pocketEvents = ctx.shotPocketEvents;
+                physics.stopAll();
+                game.resolveShot(physics);
+                std::cout << game.statusMessage << '\n';
+                if (ctx.debugMode) {
+                    std::cout << std::fixed << std::setprecision(2)
+                              << "[DEBUG] Shot ended (" << duration << "s)"
+                              << " | hits: ball=" << ballBallHits
+                              << " cushion=" << cushionHits
+                              << " pocket=" << pocketEvents
+                              << " | next=" << phaseName(game.phase)
+                              << " P" << (game.currentPlayer + 1)
+                              << " \"" << game.statusMessage << "\"\n"
+                              << std::defaultfloat;
+                }
+                ctx.shotBallBallHits = 0;
+                ctx.shotCushionHits = 0;
+                ctx.shotPocketEvents = 0;
+                glfwSetWindowTitle(window, game.windowTitle(ctx.power, ctx.spin).c_str());
+            } else if (ctx.debugMode && now >= ctx.nextStuckWarningTime) {
+                int fastestIdx = -1;
+                float fastestSpeed = -1.0f;
+                float fastestAngSpeed = -1.0f;
+                for (int i = 0; i < 16; ++i) {
+                    const BallState &b = physics.balls[i];
+                    if (b.pocketed) { continue; }
+                    const float speed = glm::length(b.vel);
+                    const float angSpeed = glm::length(b.angVel);
+                    if (speed > fastestSpeed || (speed == fastestSpeed && angSpeed > fastestAngSpeed)) {
+                        fastestIdx = i;
+                        fastestSpeed = speed;
+                        fastestAngSpeed = angSpeed;
+                    }
+                }
+                std::cout << std::fixed << std::setprecision(3)
+                          << "[DEBUG] WARNING: shot InMotion for " << (now - ctx.shotStartTime) << "s";
+                if (fastestIdx >= 0) {
+                    const glm::vec3 &v = physics.balls[fastestIdx].vel;
+                    std::cout << "; fastest ball idx=" << fastestIdx
+                              << " |vel|=" << fastestSpeed
+                              << " vel=(" << v.x << ", " << v.y << ", " << v.z << ")"
+                              << " |angVel|=" << fastestAngSpeed;
+                }
+                std::cout << '\n' << std::defaultfloat;
+                ctx.nextStuckWarningTime = now + 5.0;
+            }
         }
 
         glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
