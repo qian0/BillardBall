@@ -32,6 +32,9 @@ struct AppContext
     int windowH = WINDOW_H;
     bool mouseDown = false;
     bool rightMouseDown = false;
+    bool leftDragged = false;
+    double pressMouseX = 0.0;
+    double pressMouseY = 0.0;
     double lastMouseX = 0.0;
     double lastMouseY = 0.0;
     glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
@@ -62,6 +65,13 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
         if (key == GLFW_KEY_UP)   { ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f); }
         if (key == GLFW_KEY_DOWN) { ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f); }
     }
+    if (ctx->game->phase == TurnPhase::BallInHand && action == GLFW_PRESS
+        && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE)) {
+        if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[0].pos)) {
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        }
+        return;
+    }
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->game->phase == TurnPhase::Aiming) {
         ctx->game->beginShot(*ctx->physics);
         Physics::applyCueStrike(ctx->physics->balls[0], ctx->aimDir, ctx->power, ctx->spin);
@@ -90,8 +100,20 @@ static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (button == GLFW_MOUSE_BUTTON_LEFT) {
-        ctx->mouseDown = (action == GLFW_PRESS);
-        glfwGetCursorPos(window, &ctx->lastMouseX, &ctx->lastMouseY);
+        if (action == GLFW_PRESS) {
+            ctx->mouseDown = true;
+            ctx->leftDragged = false;
+            glfwGetCursorPos(window, &ctx->lastMouseX, &ctx->lastMouseY);
+            ctx->pressMouseX = ctx->lastMouseX;
+            ctx->pressMouseY = ctx->lastMouseY;
+        } else if (action == GLFW_RELEASE) {
+            ctx->mouseDown = false;
+            if (ctx->game->phase == TurnPhase::BallInHand && !ctx->leftDragged) {
+                if (ctx->game->placeCueBall(*ctx->physics, ctx->physics->balls[0].pos)) {
+                    glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+                }
+            }
+        }
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         ctx->rightMouseDown = (action == GLFW_PRESS);
@@ -138,6 +160,9 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     float dx = static_cast<float>(x - ctx->lastMouseX);
     float dy = static_cast<float>(y - ctx->lastMouseY);
     if (ctx->mouseDown) {
+        if (std::hypot(x - ctx->pressMouseX, y - ctx->pressMouseY) > 4.0) {
+            ctx->leftDragged = true;
+        }
         ctx->camera->onMouseDrag(dx, dy);
     }
     if (ctx->rightMouseDown) {
@@ -145,6 +170,27 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     }
     ctx->lastMouseX = x;
     ctx->lastMouseY = y;
+
+    // Preview cue ball placement while in BallInHand.
+    if (ctx->game->phase == TurnPhase::BallInHand && !ctx->mouseDown && !ctx->rightMouseDown) {
+        glm::vec3 tablePoint;
+        if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
+                               *ctx->camera, ctx->projection, tablePoint)) {
+            const float maxX = Table::kLength * 0.5f - Table::kBallR;
+            const float maxZ = Table::kWidth  * 0.5f - Table::kBallR;
+            glm::vec3 candidate(
+                glm::clamp(tablePoint.x, -maxX, maxX),
+                Table::kBallR,
+                glm::clamp(tablePoint.z, -maxZ, maxZ)
+            );
+            if (ctx->game->isValidCuePlacement(*ctx->physics, candidate)) {
+                ctx->physics->balls[0].pos = candidate;
+                ctx->physics->balls[0].vel = glm::vec3(0.0f);
+                ctx->physics->balls[0].angVel = glm::vec3(0.0f);
+            }
+        }
+        return;
+    }
 
     // Update aim direction from cursor, regardless of button state.
     if (ctx->game->phase == TurnPhase::Aiming) {

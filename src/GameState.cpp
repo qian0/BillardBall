@@ -109,11 +109,69 @@ void GameState::resolveShot(Physics &physics)
         statusMessage = assignedThisShot
             ? ("Claimed " + std::string(groupName(myGroup)) + " — shoot again")
             : "Good shot — shoot again";
+        phase = TurnPhase::Aiming;
     } else {
         currentPlayer = 1 - currentPlayer;
-        statusMessage = scratched ? "Scratch! Turn switched" : "Next player's turn";
+        if (scratched) {
+            statusMessage = "Scratch! Place cue ball (click / Enter)";
+            phase = TurnPhase::BallInHand;
+        } else {
+            statusMessage = "Next player's turn";
+            phase = TurnPhase::Aiming;
+        }
     }
+}
+
+bool GameState::isValidCuePlacement(const Physics &physics, glm::vec3 pos) const
+{
+    const float maxX = Table::kLength * 0.5f - Table::kBallR;
+    const float maxZ = Table::kWidth  * 0.5f - Table::kBallR;
+    if (pos.x < -maxX || pos.x > maxX || pos.z < -maxZ || pos.z > maxZ) {
+        return false;
+    }
+
+    const float minPocketDist = Table::kPocketR + Table::kBallR;
+    for (const auto &pocket : Table::kPockets) {
+        float dx = pos.x - pocket.x;
+        float dz = pos.z - pocket.z;
+        if (dx * dx + dz * dz <= minPocketDist * minPocketDist) {
+            return false;
+        }
+    }
+
+    const float minBallDist = 2.0f * Table::kBallR;
+    for (int i = 0; i < 16; ++i) {
+        if (ballNumbers[i] == 0 || physics.balls[i].pocketed) { continue; }
+        float dx = pos.x - physics.balls[i].pos.x;
+        float dz = pos.z - physics.balls[i].pos.z;
+        if (dx * dx + dz * dz < minBallDist * minBallDist) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool GameState::placeCueBall(Physics &physics, glm::vec3 pos)
+{
+    if (!isValidCuePlacement(physics, pos)) {
+        return false;
+    }
+
+    int cueIndex = 0;
+    for (int i = 0; i < 16; ++i) {
+        if (ballNumbers[i] == 0) { cueIndex = i; break; }
+    }
+
+    auto &cb = physics.balls[cueIndex];
+    cb.pocketed = false;
+    cb.pos = glm::vec3(pos.x, Table::kBallR, pos.z);
+    cb.vel = glm::vec3(0.0f);
+    cb.angVel = glm::vec3(0.0f);
+
     phase = TurnPhase::Aiming;
+    statusMessage = "Player " + std::to_string(currentPlayer + 1) + " to shoot";
+    return true;
 }
 
 const char *GameState::groupName(BallGroup group)
@@ -142,6 +200,8 @@ std::string GameState::windowTitle(float power, float spin) const
             << " | pwr=" << power
             << std::setprecision(0)
             << " spin=" << (spin * 100.0f) << "%";
+    } else if (phase == TurnPhase::BallInHand) {
+        oss << " [move mouse | click/Enter=place]";
     }
     return oss.str();
 }

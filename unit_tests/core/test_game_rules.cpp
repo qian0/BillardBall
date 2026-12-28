@@ -94,7 +94,51 @@ static void testScratchRespotsAndSwitchesTurn()
 
     CHECK(!p.balls[0].pocketed);
     CHECK(g.currentPlayer == 1);
+    CHECK(g.phase == TurnPhase::BallInHand);
+}
+
+static void testBallInHandPlacementValidation()
+{
+    Physics p = makeRackPhysics();
+    for (auto &b : p.balls) { b.pocketed = true; }
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-Table::kLength * 0.25f, Table::kBallR, 0.0f);
+    p.balls[1].pocketed = false;
+    p.balls[1].pos = glm::vec3(1.0f, Table::kBallR, 0.0f);
+
+    GameState g;
+    g.phase = TurnPhase::BallInHand;
+
+    // Out-of-bounds positions rejected
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(Table::kLength * 0.5f, Table::kBallR, 0.0f)));
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(-Table::kLength * 0.5f, Table::kBallR, 0.0f)));
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(0.0f, Table::kBallR, Table::kWidth * 0.5f)));
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(0.0f, Table::kBallR, -Table::kWidth * 0.5f)));
+
+    // Overlapping another non-pocketed ball rejected
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(1.0f + Table::kBallR, Table::kBallR, 0.0f)));
+
+    // Inside pocket radius rejected (corner and side)
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(Table::kLength * 0.5f - Table::kBallR, Table::kBallR,
+                                              Table::kWidth * 0.5f - Table::kBallR)));
+    CHECK(!g.isValidCuePlacement(p, glm::vec3(0.0f, Table::kBallR, -Table::kWidth * 0.5f + Table::kBallR)));
+
+    // Invalid placeCueBall keeps BallInHand phase
+    CHECK(!g.placeCueBall(p, glm::vec3(1.0f, Table::kBallR, 0.0f)));
+    CHECK(g.phase == TurnPhase::BallInHand);
+
+    // Valid position moves cue ball, clears velocity, and enters Aiming
+    p.balls[0].vel = glm::vec3(1.0f, 0.0f, 0.0f);
+    p.balls[0].angVel = glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 validPos(-1.5f, Table::kBallR, 0.5f);
+    CHECK(g.isValidCuePlacement(p, validPos));
+    CHECK(g.placeCueBall(p, validPos));
     CHECK(g.phase == TurnPhase::Aiming);
+    CHECK(p.balls[0].pos.x == validPos.x);
+    CHECK(p.balls[0].pos.y == Table::kBallR);
+    CHECK(p.balls[0].pos.z == validPos.z);
+    CHECK(glm::length(p.balls[0].vel) == 0.0f);
+    CHECK(glm::length(p.balls[0].angVel) == 0.0f);
 }
 
 static void testEarlyEightBallLoses()
@@ -147,6 +191,7 @@ int main()
     testCornerAndSidePocketCapture();
     testGroupAssignmentAndKeepTurn();
     testScratchRespotsAndSwitchesTurn();
+    testBallInHandPlacementValidation();
     testEarlyEightBallLoses();
     testClearedGroupEightBallWins();
     testScratchOnEightBallLoses();
