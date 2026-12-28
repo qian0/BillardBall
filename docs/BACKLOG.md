@@ -12,7 +12,7 @@ Statuses: `idea` | `needs-gate` | `approved` | `in-progress` | `in-review` | `do
 | `0004` | `product` | M4 — Basic Physics (linear only) | `done` | — | `042be43` on `main` |
 | `0005` | `product` | M5 — Cue Stick Input & Aim Line | `done` | — | Merged in PR #1 (`f8726e0`) |
 | `0006` | `factory` | Onboard `BillardBall` to DevAuto external-repo workflow | `done` | [0001](decisions/0001-onboard-devauto.md) | Merged in PR #2 (`0a87e97`) |
-| `0007` | `product` | M6 — Rolling Friction & Spin | `idea` | — | Needs ADR before adding spin state contracts |
+| `0007` | `product` | M6 — Rolling Friction & Spin | `in-review` | [0002](decisions/0002-m6-rolling-friction-and-spin.md) | `feat/m6-rolling-friction-and-spin` |
 | `0008` | `product` | M7 — Basic Game Rules (8-ball, pockets, turns, HUD) | `idea` | — | Needs ADR for game state & HUD approach |
 | `0009` | `product` | M8 — Visual Polish (shadows, wood grain, audio) | `idea` | — | Audio dep requires ADR |
-| `0010` | `product` | Sync docs & add headless CTest physics suite | `in-review` | — | `feat/headless-tests-and-docs` |
+| `0010` | `product` | Sync docs & add headless CTest physics suite | `done` | — | Merged in PR #3 (`c89215f`) |

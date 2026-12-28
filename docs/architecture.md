@@ -6,7 +6,7 @@
 
 A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linux.
 
-- **Current `main`:** M5 (Cue stick input, mouse-to-table ray cast aiming, scroll-wheel power, `AimLine` renderer, plus linear physics).
+- **Current `main`:** M6 (Rolling friction, sliding→rolling transition, spin state, follow/draw cue strikes, plus M5 aiming).
 
 ## Stack & Dependencies
 
@@ -19,7 +19,7 @@ A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linu
 
 - `main.cpp` — GLFW window, OpenGL context, input callbacks, fixed-timestep physics loop (120 Hz), render loop.
 - `Table.hpp` — Table dimensions and ball radius constants (`kLength`, `kWidth`, `kBallR`, cushion bounds).
-- `Physics.hpp/.cpp` — Linear physics simulation (`step(float dt)`, `allAtRest()`, sphere-sphere impulse response, cushion reflection, linear damping).
+- `Physics.hpp/.cpp` — Fixed-timestep rigid-body physics (`step()`, `allAtRest()`, `stopAll()`, `applyCueStrike()`, sliding/rolling friction, angular velocity & partial spin transfer).
 - `BallScene.hpp/.cpp` — 16 balls in rack formation, textures, draw calls.
 - `TableScene.hpp/.cpp` — Felt surface and four cushion boxes, draw calls.
 - `Mesh.hpp/.cpp` — VAO/VBO/EBO wrapper and procedural `uvSphere`, `quad`, `box` generators.

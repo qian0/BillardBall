@@ -36,6 +36,7 @@ struct AppContext
     Mode mode = Mode::Aiming;
     glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
     float power = 4.5f;              // impulse magnitude (m/s); scroll wheel adjusts this
+    float spin  = 0.0f;              // follow (+1) / draw (-1); Up/Down arrows adjust
 };
 
 // GLFW keyboard callback — Escape quits; Space fires the cue ball in the aimed direction.
@@ -45,10 +46,14 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
     }
+    if (ctx->mode == Mode::Aiming && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
+        if (key == GLFW_KEY_UP)   { ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f); }
+        if (key == GLFW_KEY_DOWN) { ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f); }
+    }
     if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->mode == Mode::Aiming) {
-        ctx->physics->balls[0].vel = glm::vec3(ctx->aimDir.x, 0.0f, ctx->aimDir.y) * ctx->power;
+        Physics::applyCueStrike(ctx->physics->balls[0], ctx->aimDir, ctx->power, ctx->spin);
         ctx->mode = Mode::InMotion;
-        glfwSetWindowTitle(window, "BillardBall \xe2\x80\x94 M5  [balls in motion\xe2\x80\xa6]");
+        glfwSetWindowTitle(window, "BillardBall \xe2\x80\x94 M6  [balls in motion\xe2\x80\xa6]");
     }
 }
 
@@ -260,12 +265,10 @@ int main()
 
         // Transition back to aiming once all balls have stopped
         if (ctx.mode == Mode::InMotion && physics.allAtRest()) {
-            for (auto &b : physics.balls) {
-                if (!b.pocketed) { b.vel = glm::vec3(0.0f); }
-            }
+            physics.stopAll();
             ctx.mode = Mode::Aiming;
             glfwSetWindowTitle(window,
-                "BillardBall \xe2\x80\x94 M5  [aim with mouse | scroll=power | Space=shoot]");
+                "BillardBall \xe2\x80\x94 M6  [mouse=aim | scroll=power | up/down=spin | Space=shoot]");
         }
 
         glClearColor(0.05f, 0.05f, 0.08f, 1.0f);

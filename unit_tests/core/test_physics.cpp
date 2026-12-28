@@ -1,8 +1,6 @@
 // Headless unit tests for BillardBall physics (no OpenGL/GLFW context required).
 #include <cmath>
-#include <cstdlib>
 #include <iostream>
-#include <string>
 
 #include "Physics.hpp"
 #include "Table.hpp"
@@ -72,10 +70,70 @@ static void testDeceleratesToRest()
     Physics p = makeEmptyPhysics();
     p.balls[0].pocketed = false;
     p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
-    p.balls[0].vel = glm::vec3(4.5f, 0.0f, 0.0f);
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.5f, 0.0f);
 
     CHECK(!p.allAtRest());
-    for (int i = 0; i < 120 * 40; ++i) {
+    for (int i = 0; i < 120 * 20; ++i) {
+        p.step();
+        if (p.allAtRest()) { break; }
+    }
+    CHECK(p.allAtRest());
+}
+
+static void testSlidingToRollingTransition()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-3.0f, Table::kBallR, 0.0f);
+    // Center-ball strike: initial angVel is zero, so ball slides first.
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 3.0f, 0.0f);
+    CHECK(glm::length(p.balls[0].angVel) < 1e-5f);
+
+    // After ~0.5s the ball should have transitioned to pure rolling: v_x + w_z * R ~= 0.
+    for (int i = 0; i < 60; ++i) { p.step(); }
+    float slipX = p.balls[0].vel.x + p.balls[0].angVel.z * p.balls[0].radius;
+    CHECK(p.balls[0].vel.x > 0.5f);
+    CHECK(p.balls[0].angVel.z < 0.0f);
+    CHECK(std::abs(slipX) <= Physics::kSlipThreshold + 1e-3f);
+}
+
+static float simulateFinalX(float topSpin)
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-3.5f, Table::kBallR, 0.0f);
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 2.5f, topSpin);
+
+    for (int i = 0; i < 120 * 15; ++i) {
+        p.step();
+        if (p.allAtRest()) { break; }
+    }
+    return p.balls[0].pos.x;
+}
+
+static void testFollowVsCenterVsDraw()
+{
+    float drawX   = simulateFinalX(-1.0f);
+    float centerX = simulateFinalX( 0.0f);
+    float followX = simulateFinalX( 1.0f);
+
+    std::cout << "  stopping x: draw=" << drawX
+              << " center=" << centerX
+              << " follow=" << followX << '\n';
+
+    CHECK(drawX < centerX);
+    CHECK(centerX < followX);
+}
+
+static void testSideSpinDecaysToRest()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(0.0f, Table::kBallR, 0.0f);
+    p.balls[0].angVel = glm::vec3(0.0f, 5.0f, 0.0f);
+
+    CHECK(!p.allAtRest());
+    for (int i = 0; i < 120 * 10; ++i) {
         p.step();
         if (p.allAtRest()) { break; }
     }
@@ -99,6 +157,9 @@ int main()
     testHeadOnCollision();
     testCushionReflection();
     testDeceleratesToRest();
+    testSlidingToRollingTransition();
+    testFollowVsCenterVsDraw();
+    testSideSpinDecaysToRest();
     testPocketedBallIgnored();
 
     if (gFailures == 0) {
