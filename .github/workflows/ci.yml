@@ -19,7 +19,7 @@ jobs:
 
       - name: Guard against forbidden tracked artifacts
         run: |
-          bad=$(git ls-files | grep -E '(^|/)(build/|\.env($|\.))|\.(o|a)$' || true)
+          bad=$(git ls-files | grep -P '(^|/)(build/|\.env($|\.(?!example$)))|\.(o|a)$' || true)
           if [ -n "$bad" ]; then
             echo "::error::Forbidden build artifacts or secrets are tracked in git:"
             echo "$bad"
