@@ -1,7 +1,7 @@
 # BillardBall
 
 A 3D billiard ball game built with OpenGL 3.3 + GLFW + GLM on Linux.
-Currently at **M5 (Cue Stick Input)** — 16 balls in rack formation, linear physics, mouse-to-table ray cast aiming, scroll-wheel power control, and Space to shoot.
+Currently at **M8 (Visual Polish)** — playable 8-ball game with sliding/rolling friction & spin (M6), 6 pockets & rules (M7), procedural pockets, blob shadows & wood/felt grain (M8).
 
 ## Dependencies
 
@@ -54,7 +54,9 @@ ctest --test-dir build --output-on-failure
 | Right mouse drag | Pan camera |
 | Scroll wheel | Adjust shot power while aiming; zoom camera while balls are in motion |
 | Mouse move | Aim cue ball along table plane |
+| Up / Down | Adjust top-spin / back-spin while aiming |
 | Space | Shoot cue ball |
+| R | Restart game |
 
 ## Project Layout
 
