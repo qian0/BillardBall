@@ -141,6 +141,65 @@ static void testBallInHandPlacementValidation()
     CHECK(glm::length(p.balls[0].angVel) == 0.0f);
 }
 
+static void testBallInHandNonSequentialBallNumbers()
+{
+    Physics p = makeRackPhysics();
+    for (auto &b : p.balls) { b.pocketed = true; }
+
+    // Swap cue ball (number 0) to index 5 and ball 5 to index 0.
+    GameState g;
+    g.ballNumbers[0] = 5;
+    g.ballNumbers[5] = 0;
+    g.phase = TurnPhase::BallInHand;
+
+    const glm::vec3 objectBallPos(1.0f, Table::kBallR, 0.0f);
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = objectBallPos;
+
+    p.balls[5].pocketed = false;
+    p.balls[5].pos = glm::vec3(-1.0f, Table::kBallR, 0.0f);
+    p.balls[5].vel = glm::vec3(2.0f, 0.0f, 0.0f);
+    p.balls[5].angVel = glm::vec3(0.0f, 0.0f, 1.0f);
+
+    // Overlapping the non-cue ball at index 0 must be rejected.
+    CHECK(!g.isValidCuePlacement(p, objectBallPos));
+
+    // Placing at a valid position moves index 5 (the cue ball), not index 0.
+    const glm::vec3 target(-1.5f, Table::kBallR, 0.5f);
+    CHECK(g.isValidCuePlacement(p, target));
+    CHECK(g.placeCueBall(p, target));
+    CHECK(g.phase == TurnPhase::Aiming);
+    CHECK(p.balls[5].pos.x == target.x);
+    CHECK(p.balls[5].pos.z == target.z);
+    CHECK(glm::length(p.balls[5].vel) == 0.0f);
+    CHECK(glm::length(p.balls[5].angVel) == 0.0f);
+    CHECK(p.balls[0].pos.x == objectBallPos.x);
+    CHECK(p.balls[0].pos.z == objectBallPos.z);
+}
+
+static void testBallInHandAllowsPocketedBallOldPosition()
+{
+    Physics p = makeRackPhysics();
+    for (auto &b : p.balls) { b.pocketed = true; }
+
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-1.0f, Table::kBallR, 0.0f);
+
+    // Leave ball 3 marked pocketed at a valid in-bounds table position.
+    const glm::vec3 oldPocketedPos(0.5f, Table::kBallR, 0.25f);
+    p.balls[3].pocketed = true;
+    p.balls[3].pos = oldPocketedPos;
+
+    GameState g;
+    g.phase = TurnPhase::BallInHand;
+
+    CHECK(g.isValidCuePlacement(p, oldPocketedPos));
+    CHECK(g.placeCueBall(p, oldPocketedPos));
+    CHECK(g.phase == TurnPhase::Aiming);
+    CHECK(p.balls[0].pos.x == oldPocketedPos.x);
+    CHECK(p.balls[0].pos.z == oldPocketedPos.z);
+}
+
 static void testEarlyEightBallLoses()
 {
     Physics p = makeRackPhysics();
@@ -192,6 +251,8 @@ int main()
     testGroupAssignmentAndKeepTurn();
     testScratchRespotsAndSwitchesTurn();
     testBallInHandPlacementValidation();
+    testBallInHandNonSequentialBallNumbers();
+    testBallInHandAllowsPocketedBallOldPosition();
     testEarlyEightBallLoses();
     testClearedGroupEightBallWins();
     testScratchOnEightBallLoses();
