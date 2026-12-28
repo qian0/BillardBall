@@ -1,0 +1,18 @@
+# BillardBall Backlog
+
+Tracks milestones, features, fixes, and factory onboarding tasks for **BillardBall**.
+
+Statuses: `idea` | `needs-gate` | `approved` | `in-progress` | `in-review` | `done`
+
+| ID | Scope | Title | Status | Gate / ADR | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `0001` | `product` | M1 — Window + Triangle | `done` | — | Baseline build & `m1_triangle` |
+| `0002` | `product` | M2 — Sphere Renderer + Numbered Ball Texture | `done` | — | Decal projection, `m2_ball` |
+| `0003` | `product` | M3 — Table & Static Scene | `done` | — | 16-ball rack, felt table, cushions |
+| `0004` | `product` | M4 — Basic Physics (linear only) | `done` | — | `042be43` on `main` |
+| `0005` | `product` | M5 — Cue Stick Input & Aim Line | `in-review` | — | PR #1 (`feat/m5-cue-stick-input`) |
+| `0006` | `factory` | Onboard `BillardBall` to DevAuto external-repo workflow | `in-review` | [0001](decisions/0001-onboard-devauto.md) | `system/onboard-devauto` |
+| `0007` | `product` | M6 — Rolling Friction & Spin | `idea` | — | Needs ADR before adding spin state contracts |
+| `0008` | `product` | M7 — Basic Game Rules (8-ball, pockets, turns, HUD) | `idea` | — | Needs ADR for game state & HUD approach |
+| `0009` | `product` | M8 — Visual Polish (shadows, wood grain, audio) | `idea` | — | Audio dep requires ADR |
+| `0010` | `product` | Sync `README.md` and `plan/progress.md` after M5 merges | `idea` | — | Currently describe M3/M4 |
