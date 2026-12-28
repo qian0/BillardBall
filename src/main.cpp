@@ -26,7 +26,7 @@ struct AppContext
 {
     Camera *camera;
     Physics *physics;
-    const glm::mat4 *projection;
+    glm::mat4 projection = glm::mat4(1.0f);
     int windowW = WINDOW_W;
     int windowH = WINDOW_H;
     bool mouseDown = false;
@@ -58,6 +58,13 @@ static void onFramebufferResize(GLFWwindow *window, int width, int height)
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     ctx->windowW = width;
     ctx->windowH = height;
+    if (width > 0 && height > 0) {
+        ctx->projection = glm::perspective(
+            glm::radians(45.0f),
+            static_cast<float>(width) / height,
+            0.1f, 100.0f
+        );
+    }
     glViewport(0, 0, width, height);
 }
 
@@ -81,6 +88,8 @@ static bool cursorToTablePoint(double cx, double cy, int W, int H,
                                const Camera &camera, const glm::mat4 &proj,
                                glm::vec3 &outPoint)
 {
+    if (W <= 0 || H <= 0) { return false; }
+
     float ndcX = (2.0f * static_cast<float>(cx) / W) - 1.0f;
     float ndcY = 1.0f - (2.0f * static_cast<float>(cy) / H);
 
@@ -124,7 +133,7 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     if (ctx->mode == Mode::Aiming) {
         glm::vec3 tablePoint;
         if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
-                               *ctx->camera, *ctx->projection, tablePoint)) {
+                               *ctx->camera, ctx->projection, tablePoint)) {
             glm::vec3 cbPos = ctx->physics->balls[0].pos;
             glm::vec2 toPoint(tablePoint.x - cbPos.x, tablePoint.z - cbPos.z);
             float len = glm::length(toPoint);
@@ -207,16 +216,14 @@ int main()
         };
     }
 
-    const glm::mat4 projection = glm::perspective(
+    AppContext ctx;
+    ctx.camera     = &camera;
+    ctx.physics    = &physics;
+    ctx.projection = glm::perspective(
         glm::radians(45.0f),
         static_cast<float>(WINDOW_W) / WINDOW_H,
         0.1f, 100.0f
     );
-
-    AppContext ctx;
-    ctx.camera     = &camera;
-    ctx.physics    = &physics;
-    ctx.projection = &projection;
 
     glfwSetWindowUserPointer(window, &ctx);
     glfwSetKeyCallback(window, onKey);
@@ -253,6 +260,9 @@ int main()
 
         // Transition back to aiming once all balls have stopped
         if (ctx.mode == Mode::InMotion && physics.allAtRest()) {
+            for (auto &b : physics.balls) {
+                if (!b.pocketed) { b.vel = glm::vec3(0.0f); }
+            }
             ctx.mode = Mode::Aiming;
             glfwSetWindowTitle(window,
                 "BillardBall \xe2\x80\x94 M5  [aim with mouse | scroll=power | Space=shoot]");
@@ -264,15 +274,15 @@ int main()
         const glm::mat4 view   = camera.viewMatrix();
         const glm::vec3 camPos = camera.position();
 
-        tableScene.draw(flat, view, projection, kLightDir);
-        ballScene.draw(phong, view, projection, kLightDir, camPos, physics.balls);
+        tableScene.draw(flat, view, ctx.projection, kLightDir);
+        ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
         if (ctx.mode == Mode::Aiming) {
             glm::vec3 cbPos = physics.balls[0].pos;
             glm::vec3 lineEnd = cbPos
                 + glm::vec3(ctx.aimDir.x, 0.0f, ctx.aimDir.y) * ctx.power * 0.4f;
             aimLine.update(cbPos, lineEnd);
-            aimLine.draw(line, projection * view);
+            aimLine.draw(line, ctx.projection * view);
         }
 
         glfwSwapBuffers(window);

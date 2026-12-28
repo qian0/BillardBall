@@ -9,8 +9,8 @@
 // The VBO is DYNAMIC_DRAW and is overwritten every frame while aiming.
 struct AimLine
 {
-    GLuint vao;
-    GLuint vbo;
+    GLuint vao = 0;
+    GLuint vbo = 0;
 
     // Allocates the VAO/VBO on the GPU (6 floats, dynamic).
     static AimLine create();

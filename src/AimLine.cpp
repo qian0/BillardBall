@@ -1,7 +1,5 @@
 #include "AimLine.hpp"
 
-#include <glm/gtc/type_ptr.hpp>
-
 // Allocates the VAO/VBO on the GPU (6 floats, dynamic).
 AimLine AimLine::create()
 {
