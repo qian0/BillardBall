@@ -102,3 +102,15 @@ add_unit_test(m5_1_aimAndShoot m5
 )
 target_include_directories(m5_1_aimAndShoot PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 copy_assets(m5_1_aimAndShoot m5)
+
+# --- Headless core tests (no OpenGL/GLFW required) ---
+add_executable(test_physics
+    ${CMAKE_SOURCE_DIR}/unit_tests/core/test_physics.cpp
+    ${CMAKE_SOURCE_DIR}/src/Physics.cpp
+)
+target_include_directories(test_physics PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_physics PRIVATE glm::glm)
+set_target_properties(test_physics PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/unit_tests/core
+)
+add_test(NAME test_physics COMMAND test_physics)

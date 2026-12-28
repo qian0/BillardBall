@@ -1,0 +1,110 @@
+// Headless unit tests for BillardBall physics (no OpenGL/GLFW context required).
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+#include "Physics.hpp"
+#include "Table.hpp"
+
+static int gFailures = 0;
+
+static void check(bool cond, const char *msg, int line)
+{
+    if (!cond) {
+        std::cerr << "[FAIL] line " << line << ": " << msg << '\n';
+        ++gFailures;
+    }
+}
+
+#define CHECK(cond) check((cond), #cond, __LINE__)
+
+static Physics makeEmptyPhysics()
+{
+    Physics p;
+    for (int i = 0; i < 16; ++i) {
+        p.balls[i] = {
+            glm::vec3(0.0f, Table::kBallR, 0.0f),
+            glm::vec3(0.0f),
+            glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+            Table::kBallR,
+            1.0f,
+            true // pocketed by default so tests opt in only the balls they need
+        };
+    }
+    return p;
+}
+
+static void testHeadOnCollision()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-0.25f, Table::kBallR, 0.0f);
+    p.balls[0].vel = glm::vec3(3.0f, 0.0f, 0.0f);
+
+    p.balls[1].pocketed = false;
+    p.balls[1].pos = glm::vec3(0.0f, Table::kBallR, 0.0f);
+    p.balls[1].vel = glm::vec3(0.0f);
+
+    for (int i = 0; i < 30; ++i) { p.step(); }
+
+    CHECK(p.balls[1].vel.x > 1.5f);
+    CHECK(p.balls[0].vel.x < p.balls[1].vel.x);
+    float dist = glm::length(p.balls[1].pos - p.balls[0].pos);
+    CHECK(dist >= 2.0f * Table::kBallR - 1e-4f);
+}
+
+static void testCushionReflection()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(Table::kLength * 0.5f - Table::kBallR - 0.05f, Table::kBallR, 0.0f);
+    p.balls[0].vel = glm::vec3(4.0f, 0.0f, 0.0f);
+
+    for (int i = 0; i < 20; ++i) { p.step(); }
+
+    CHECK(p.balls[0].vel.x < 0.0f);
+    CHECK(p.balls[0].pos.x <= Table::kLength * 0.5f - Table::kBallR + 1e-4f);
+}
+
+static void testDeceleratesToRest()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
+    p.balls[0].vel = glm::vec3(4.5f, 0.0f, 0.0f);
+
+    CHECK(!p.allAtRest());
+    for (int i = 0; i < 120 * 40; ++i) {
+        p.step();
+        if (p.allAtRest()) { break; }
+    }
+    CHECK(p.allAtRest());
+}
+
+static void testPocketedBallIgnored()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = true;
+    p.balls[0].pos = glm::vec3(0.0f, Table::kBallR, 0.0f);
+    p.balls[0].vel = glm::vec3(5.0f, 0.0f, 0.0f);
+
+    CHECK(p.allAtRest());
+    p.step();
+    CHECK(p.balls[0].pos.x == 0.0f);
+}
+
+int main()
+{
+    testHeadOnCollision();
+    testCushionReflection();
+    testDeceleratesToRest();
+    testPocketedBallIgnored();
+
+    if (gFailures == 0) {
+        std::cout << "[PASS] All headless physics tests passed.\n";
+        return 0;
+    }
+    std::cerr << "[FAIL] " << gFailures << " check(s) failed.\n";
+    return 1;
+}

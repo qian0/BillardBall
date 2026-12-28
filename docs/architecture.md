@@ -6,8 +6,7 @@
 
 A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linux.
 
-- **Current `main`:** M4 (Basic linear physics — fixed-timestep simulation, ball-ball and ball-cushion collisions, linear damping).
-- **In review:** M5 (Cue stick input, mouse-to-table ray cast aiming, scroll-wheel power, `AimLine` renderer).
+- **Current `main`:** M5 (Cue stick input, mouse-to-table ray cast aiming, scroll-wheel power, `AimLine` renderer, plus linear physics).
 
 ## Stack & Dependencies
 
@@ -42,6 +41,8 @@ Enabled via `-DBUILD_TESTS=ON`. Each milestone keeps its own directory and froze
 - `m2/m2_ball` — single lit numbered ball
 - `m3/m3_1_ballOnTable`, `m3/m3_5_fullScene` — static table and full rack
 - `m4/m4_1_movingBalls` — linear physics simulation
+- `m5/m5_1_aimAndShoot` — aiming, power, and shot state machine
+- `core/test_physics` — headless CTest suite for physics invariants (no GL context required)
 
 ## Invariants
 
