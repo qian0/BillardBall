@@ -84,12 +84,14 @@ void Physics::step()
         // Snap tiny residual motion to zero cleanly.
         if (glm::length(glm::vec2(b.vel.x, b.vel.z)) < kRestThreshold && slipSpeed <= kSlipThreshold) {
             b.vel.x = 0.0f;
+            b.vel.y = 0.0f;
             b.vel.z = 0.0f;
             b.angVel.x = 0.0f;
             b.angVel.z = 0.0f;
         }
 
         // Position integration.
+        b.vel.y = 0.0f;
         b.pos += b.vel * kDt;
         b.pos.y = Table::kBallR;
 
@@ -205,20 +207,26 @@ void Physics::step()
                 (balls[j].vel + glm::cross(balls[j].angVel, -n * balls[j].radius)) -
                 (balls[i].vel + glm::cross(balls[i].angVel,  n * balls[i].radius));
             glm::vec3 tangent = relContactVel - glm::dot(relContactVel, n) * n;
+            tangent.y = 0.0f;
             float tangSpeed = glm::length(tangent);
             if (tangSpeed > 1e-5f) {
                 glm::vec3 t = tangent / tangSpeed;
                 float jt = std::min(kBallBallFriction * j_imp, tangSpeed / (invMassSum * 3.5f));
                 glm::vec3 tImp = -t * jt;
+                tImp.y = 0.0f;
 
                 balls[i].vel -= tImp * balls[i].invMass;
                 balls[j].vel += tImp * balls[j].invMass;
+                balls[i].vel.y = 0.0f;
+                balls[j].vel.y = 0.0f;
 
                 float invInertiaI = 2.5f * balls[i].invMass / (balls[i].radius * balls[i].radius);
                 float invInertiaJ = 2.5f * balls[j].invMass / (balls[j].radius * balls[j].radius);
                 balls[i].angVel -= glm::cross( n * balls[i].radius, tImp) * invInertiaI;
                 balls[j].angVel += glm::cross(-n * balls[j].radius, tImp) * invInertiaJ;
             }
+            balls[i].vel.y = 0.0f;
+            balls[j].vel.y = 0.0f;
         }
     }
 }

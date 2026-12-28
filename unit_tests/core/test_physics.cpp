@@ -209,6 +209,59 @@ static void testCollisionEvents()
     CHECK(allValidIntensity);
 }
 
+static void testFullBreakShotReachesRest()
+{
+    Physics p = makeEmptyPhysics();
+    // Cue ball at head spot.
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-Table::kLength * 0.25f, Table::kBallR, 0.0f);
+    p.balls[0].vel = glm::vec3(0.0f);
+    p.balls[0].angVel = glm::vec3(0.0f);
+
+    // 5-row triangle rack at foot spot.
+    const float footX = Table::kLength * 0.25f;
+    const float dRow = Table::kBallR * std::sqrt(3.0f);
+    int idx = 1;
+    for (int row = 0; row < 5; ++row) {
+        float x = footX + row * dRow;
+        float zStart = -row * Table::kBallR;
+        for (int col = 0; col <= row; ++col) {
+            float z = zStart + col * 2.0f * Table::kBallR;
+            p.balls[idx].pocketed = false;
+            p.balls[idx].pos = glm::vec3(x, Table::kBallR, z);
+            p.balls[idx].vel = glm::vec3(0.0f);
+            p.balls[idx].angVel = glm::vec3(0.0f);
+            ++idx;
+        }
+    }
+    CHECK(idx == 16);
+
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.5f, 0.0f);
+    CHECK(!p.allAtRest());
+
+    const int maxSteps = 120 * 30;
+    int restStep = -1;
+    bool allVelYZero = true;
+    for (int step = 1; step <= maxSteps; ++step) {
+        p.step();
+        for (const auto &b : p.balls) {
+            if (!b.pocketed && std::abs(b.vel.y) >= 1e-6f) {
+                allVelYZero = false;
+            }
+        }
+        if (p.allAtRest()) {
+            restStep = step;
+            break;
+        }
+    }
+
+    std::cout << "  full break rest step=" << restStep
+              << " (" << (restStep >= 0 ? restStep * Physics::kDt : -1.0f) << "s)\n";
+    CHECK(restStep >= 0);
+    CHECK(p.allAtRest());
+    CHECK(allVelYZero);
+}
+
 int main()
 {
     testHeadOnCollision();
@@ -219,6 +272,7 @@ int main()
     testSideSpinDecaysToRest();
     testPocketedBallIgnored();
     testCollisionEvents();
+    testFullBreakShotReachesRest();
 
     if (gFailures == 0) {
         std::cout << "[PASS] All headless physics tests passed.\n";
