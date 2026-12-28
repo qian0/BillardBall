@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -33,7 +34,10 @@ public:
     static constexpr float kRestThreshold    = 0.005f; // linear speed threshold for rest
     static constexpr float kAngRestThreshold = 0.05f;  // angular speed threshold for rest
 
+    enum class CollisionEvent { BallBall, BallCushion, Pocket };
+
     std::array<BallState, 16> balls;
+    std::function<void(CollisionEvent, float intensity)> onCollision;
 
     // Applies a cue strike in horizontal direction dirXZ with linear speed (m/s)
     // and optional follow/draw spin in [-1, 1] (+1 = top-spin, -1 = back-spin).

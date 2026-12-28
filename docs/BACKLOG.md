@@ -18,4 +18,4 @@ Statuses: `idea` | `needs-gate` | `approved` | `in-progress` | `in-review` | `do
 | `0010` | `product` | Sync docs & add headless CTest physics suite | `done` | — | Merged in PR #3 (`c89215f`) |
 | `0011` | `product` | Notched pocket cushion rails | `done` | — | Merged in PR #8 (`945e5c1`) |
 | `0012` | `product` | Ball-in-hand cue placement after scratch | `done` | — | Merged in PR #9 (`c5fa30b`) |
-| `0013` | `product` | Collision audio via miniaudio | `needs-gate` | [0004](decisions/0004-audio-miniaudio.md) | Proposed ADR; awaiting human sign-off |
+| `0013` | `product` | Collision audio via miniaudio | `in-review` | [0004](decisions/0004-audio-miniaudio.md) | Implemented procedural audio via vendored `miniaudio.h` (`0.11.21`) |
