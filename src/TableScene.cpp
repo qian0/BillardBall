@@ -44,9 +44,9 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     //   north/south long rails: [-kLength/2 + gap, -gap] and [+gap, +kLength/2 - gap]
     //   west/east short rails:  [-kWidth/2 + gap, +kWidth/2 - gap]
     const float cushionY      = Table::kCushionH / 2.0f;
-    const float longCushionZ  = Table::kWidth  / 2.0f - Table::kCushionT / 2.0f;
+    const float longCushionZ  = Table::kWidth  / 2.0f + Table::kCushionT / 2.0f;
     const float longCushionX  = Table::kLength / 4.0f;
-    const float shortCushionX = Table::kLength / 2.0f - Table::kCushionT / 2.0f;
+    const float shortCushionX = Table::kLength / 2.0f + Table::kCushionT / 2.0f;
 
     shader.setInt("uIsSurface", 0);
     shader.setVec3("uColor", kCushionColor);
