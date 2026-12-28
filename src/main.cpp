@@ -297,7 +297,7 @@ int main()
         const glm::mat4 view   = camera.viewMatrix();
         const glm::vec3 camPos = camera.position();
 
-        tableScene.draw(flat, view, ctx.projection, kLightDir);
+        tableScene.draw(flat, view, ctx.projection, kLightDir, physics.balls);
         ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
         if (game.phase == TurnPhase::Aiming) {

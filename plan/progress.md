@@ -15,7 +15,7 @@ _Last updated: 2026-06-08_
 | M5 | Cue Stick Input | Done |
 | M6 | Rolling Friction & Spin | Done |
 | M7 | Basic Game Rules | Done |
-| M8 | Visual Polish | Not started |
+| M8 | Visual Polish (shader) | Done (audio deferred) |
 
 ---
 

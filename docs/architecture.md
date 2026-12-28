@@ -6,7 +6,7 @@
 
 A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linux.
 
-- **Current `main`:** M7 (Playable 8-ball rules loop: 6 pockets, group assignment, turns, scratch re-spot, win/loss, window-title HUD).
+- **Current `main`:** M8 (Visual polish: procedural pockets, soft blob shadows, felt/wood grain on top of M7 8-ball rules).
 
 ## Stack & Dependencies
 
