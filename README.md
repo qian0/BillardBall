@@ -35,6 +35,9 @@ cmake --build build --target m3_1_ballOnTable
 # Game
 ./build/BillardBall
 
+# Game with high-level debug logging enabled
+./build/BillardBall --debug
+
 # Unit tests (each milestone has its own subfolder)
 ./build/unit_tests/m1/m1_triangle
 ./build/unit_tests/m2/m2_ball
@@ -49,15 +52,17 @@ ctest --test-dir build --output-on-failure
 
 | Input | Action |
 |-------|--------|
+| Mouse move | Aim cue line (`Aiming`) or preview cue-ball spot (`BallInHand`) |
+| Scroll wheel | Zoom camera in/out (all modes) |
+| Shift + Scroll / W / S | Adjust shot power (`[0.5, 10.0]`) while aiming |
+| Right mouse drag | Orbit camera around table |
+| Middle mouse drag / Shift + Right drag | Pan camera |
+| Left click / Space | Fire cue ball (`Aiming`) |
+| Left click / Enter / Space | Confirm cue-ball placement (`BallInHand`) |
+| Up / Down | Adjust top-spin / back-spin (`[-1, 1]`) while aiming |
+| R | Restart rack |
+| D | Toggle `[DEBUG]` logging on/off at runtime |
 | Esc | Quit |
-| Left mouse drag | Orbit camera |
-| Right mouse drag | Pan camera |
-| Scroll wheel | Adjust shot power while aiming; zoom camera while balls are in motion |
-| Mouse move | Aim cue ball along table plane |
-| Up / Down | Adjust top-spin / back-spin while aiming |
-| Space | Shoot cue ball (or confirm placement during `BallInHand`) |
-| Left click / Enter | Place cue ball during `BallInHand` after a scratch |
-| R | Restart game |
 
 ## Project Layout
 
