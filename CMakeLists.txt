@@ -50,5 +50,6 @@ add_custom_command(TARGET BillardBall POST_BUILD
 # Enable with: cmake -S . -B build -DBUILD_TESTS=ON
 option(BUILD_TESTS "Build milestone unit tests" OFF)
 if(BUILD_TESTS)
+    enable_testing()
     add_subdirectory(unit_tests)
 endif()
