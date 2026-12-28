@@ -88,3 +88,17 @@ add_unit_test(m4_1_movingBalls m4
 )
 target_include_directories(m4_1_movingBalls PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
 copy_assets(m4_1_movingBalls m4)
+
+# --- M5 ---
+add_unit_test(m5_1_aimAndShoot m5
+    ${CMAKE_SOURCE_DIR}/src/Physics.cpp
+    ${CMAKE_SOURCE_DIR}/src/AimLine.cpp
+    ${CMAKE_SOURCE_DIR}/src/BallScene.cpp
+    ${CMAKE_SOURCE_DIR}/src/TableScene.cpp
+    ${CMAKE_SOURCE_DIR}/src/Mesh.cpp
+    ${CMAKE_SOURCE_DIR}/src/Camera.cpp
+    ${CMAKE_SOURCE_DIR}/src/Texture.cpp
+    ${CMAKE_SOURCE_DIR}/src/BallTexture.cpp
+)
+target_include_directories(m5_1_aimAndShoot PRIVATE ${CMAKE_SOURCE_DIR}/third_party)
+copy_assets(m5_1_aimAndShoot m5)

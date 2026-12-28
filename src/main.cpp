@@ -4,6 +4,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 #include "Shader.hpp"
@@ -11,38 +12,52 @@
 #include "BallScene.hpp"
 #include "TableScene.hpp"
 #include "Physics.hpp"
+#include "AimLine.hpp"
 #include "Table.hpp"
 #include "util.hpp"
 
 static const int WINDOW_W = 1280;
 static const int WINDOW_H = 720;
 
+enum class Mode { Aiming, InMotion };
+
 // Bundles mutable input state that GLFW callbacks need to share with the main loop.
 struct AppContext
 {
     Camera *camera;
     Physics *physics;
+    const glm::mat4 *projection;
+    int windowW = WINDOW_W;
+    int windowH = WINDOW_H;
     bool mouseDown = false;
     bool rightMouseDown = false;
     double lastMouseX = 0.0;
     double lastMouseY = 0.0;
+    Mode mode = Mode::Aiming;
+    glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
+    float power = 4.5f;              // impulse magnitude (m/s); scroll wheel adjusts this
 };
 
-// GLFW keyboard callback — Escape quits; Space fires the cue ball toward the rack.
+// GLFW keyboard callback — Escape quits; Space fires the cue ball in the aimed direction.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
     }
-    if (key == GLFW_KEY_SPACE && action == GLFW_PRESS) {
-        ctx->physics->balls[0].vel = glm::vec3(4.5f, 0.0f, 0.0f);
+    if (key == GLFW_KEY_SPACE && action == GLFW_PRESS && ctx->mode == Mode::Aiming) {
+        ctx->physics->balls[0].vel = glm::vec3(ctx->aimDir.x, 0.0f, ctx->aimDir.y) * ctx->power;
+        ctx->mode = Mode::InMotion;
+        glfwSetWindowTitle(window, "BillardBall \xe2\x80\x94 M5  [balls in motion\xe2\x80\xa6]");
     }
 }
 
 // GLFW framebuffer-resize callback — keeps the GL viewport matched to the window size.
-static void onFramebufferResize(GLFWwindow * /*window*/, int width, int height)
+static void onFramebufferResize(GLFWwindow *window, int width, int height)
 {
+    auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
+    ctx->windowW = width;
+    ctx->windowH = height;
     glViewport(0, 0, width, height);
 }
 
@@ -60,7 +75,37 @@ static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods
     }
 }
 
-// GLFW cursor-position callback — left drag orbits, right drag pans.
+// Unprojects a cursor position to a world-space point on the table surface (Y = kBallR).
+// Returns false if the cursor points above the horizon or parallel to the table.
+static bool cursorToTablePoint(double cx, double cy, int W, int H,
+                               const Camera &camera, const glm::mat4 &proj,
+                               glm::vec3 &outPoint)
+{
+    float ndcX = (2.0f * static_cast<float>(cx) / W) - 1.0f;
+    float ndcY = 1.0f - (2.0f * static_cast<float>(cy) / H);
+
+    glm::mat4 invVP = glm::inverse(proj * camera.viewMatrix());
+
+    glm::vec4 nearClip(ndcX, ndcY, -1.0f, 1.0f);
+    glm::vec4 nearWorld = invVP * nearClip;
+    nearWorld /= nearWorld.w;
+
+    glm::vec4 farClip(ndcX, ndcY, 1.0f, 1.0f);
+    glm::vec4 farWorld = invVP * farClip;
+    farWorld /= farWorld.w;
+
+    glm::vec3 worldDir = glm::normalize(glm::vec3(farWorld - nearWorld));
+
+    if (std::abs(worldDir.y) < 0.001f) { return false; }
+
+    float t = (Table::kBallR - nearWorld.y) / worldDir.y;
+    if (t <= 0.0f) { return false; }
+
+    outPoint = glm::vec3(nearWorld) + t * worldDir;
+    return true;
+}
+
+// GLFW cursor-position callback — left drag orbits, right drag pans, cursor updates aim.
 static void onCursorPos(GLFWwindow *window, double x, double y)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
@@ -74,16 +119,34 @@ static void onCursorPos(GLFWwindow *window, double x, double y)
     }
     ctx->lastMouseX = x;
     ctx->lastMouseY = y;
+
+    // Update aim direction from cursor, regardless of button state.
+    if (ctx->mode == Mode::Aiming) {
+        glm::vec3 tablePoint;
+        if (cursorToTablePoint(x, y, ctx->windowW, ctx->windowH,
+                               *ctx->camera, *ctx->projection, tablePoint)) {
+            glm::vec3 cbPos = ctx->physics->balls[0].pos;
+            glm::vec2 toPoint(tablePoint.x - cbPos.x, tablePoint.z - cbPos.z);
+            float len = glm::length(toPoint);
+            if (len > 1e-4f) {
+                ctx->aimDir = toPoint / len;
+            }
+        }
+    }
 }
 
-// GLFW scroll callback — zooms the orbit camera in and out.
+// GLFW scroll callback — adjusts power while aiming; zooms camera while in motion.
 static void onScroll(GLFWwindow *window, double /*xOffset*/, double yOffset)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
-    ctx->camera->onScroll(static_cast<float>(yOffset));
+    if (ctx->mode == Mode::Aiming) {
+        ctx->power = glm::clamp(ctx->power + 0.5f * static_cast<float>(yOffset), 0.5f, 10.0f);
+    } else {
+        ctx->camera->onScroll(static_cast<float>(yOffset));
+    }
 }
 
-// Entry point: full M4 scene — 16 balls in rack, Space fires the cue ball.
+// Entry point: full M5 scene — aim with mouse, scroll to set power, Space to shoot.
 int main()
 {
     chdirToExe();
@@ -97,7 +160,9 @@ int main()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    GLFWwindow *window = glfwCreateWindow(WINDOW_W, WINDOW_H, "BillardBall — M4 [Space to shoot]", nullptr, nullptr);
+    GLFWwindow *window = glfwCreateWindow(WINDOW_W, WINDOW_H,
+        "BillardBall \xe2\x80\x94 M5  [aim with mouse | scroll=power | Space=shoot]",
+        nullptr, nullptr);
     if (!window) {
         std::cerr << "glfwCreateWindow failed\n";
         glfwTerminate();
@@ -115,11 +180,11 @@ int main()
 
     std::cout << "OpenGL " << glGetString(GL_VERSION)
               << "  renderer: " << glGetString(GL_RENDERER) << '\n';
-    std::cout << "Press Space to fire the cue ball.\n";
+    std::cout << "Aim with mouse | scroll = power | Space = shoot\n";
 
     glViewport(0, 0, WINDOW_W, WINDOW_H);
     glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE); // all geometry is solid and viewed from outside
+    glEnable(GL_CULL_FACE);
 
     // Camera starting position: 3/4 overhead view showing the full table
     Camera camera(10.0f, 0.3f, 0.9f);
@@ -127,6 +192,7 @@ int main()
     // --- Scene ---
     BallScene ballScene   = BallScene::create("assets/fonts/DejaVuSans-Bold.ttf");
     TableScene tableScene = TableScene::create();
+    AimLine aimLine       = AimLine::create();
 
     // --- Physics — seed positions from the static rack layout ---
     Physics physics;
@@ -141,9 +207,16 @@ int main()
         };
     }
 
+    const glm::mat4 projection = glm::perspective(
+        glm::radians(45.0f),
+        static_cast<float>(WINDOW_W) / WINDOW_H,
+        0.1f, 100.0f
+    );
+
     AppContext ctx;
-    ctx.camera  = &camera;
-    ctx.physics = &physics;
+    ctx.camera     = &camera;
+    ctx.physics    = &physics;
+    ctx.projection = &projection;
 
     glfwSetWindowUserPointer(window, &ctx);
     glfwSetKeyCallback(window, onKey);
@@ -155,17 +228,12 @@ int main()
     // --- Shaders ---
     Shader phong("shaders/phong.vert", "shaders/phong.frag");
     Shader flat("shaders/flat.vert",   "shaders/flat.frag");
+    Shader line("shaders/line.vert",   "shaders/line.frag");
 
     phong.use();
     phong.setInt("uTexture", 0);
 
     const glm::vec3 kLightDir = glm::normalize(glm::vec3(1.0f, 2.0f, 1.0f));
-
-    const glm::mat4 projection = glm::perspective(
-        glm::radians(45.0f),
-        static_cast<float>(WINDOW_W) / WINDOW_H,
-        0.1f, 100.0f
-    );
 
     double prevTime    = glfwGetTime();
     double accumulator = 0.0;
@@ -183,6 +251,13 @@ int main()
             accumulator -= Physics::kDt;
         }
 
+        // Transition back to aiming once all balls have stopped
+        if (ctx.mode == Mode::InMotion && physics.allAtRest()) {
+            ctx.mode = Mode::Aiming;
+            glfwSetWindowTitle(window,
+                "BillardBall \xe2\x80\x94 M5  [aim with mouse | scroll=power | Space=shoot]");
+        }
+
         glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -192,9 +267,18 @@ int main()
         tableScene.draw(flat, view, projection, kLightDir);
         ballScene.draw(phong, view, projection, kLightDir, camPos, physics.balls);
 
+        if (ctx.mode == Mode::Aiming) {
+            glm::vec3 cbPos = physics.balls[0].pos;
+            glm::vec3 lineEnd = cbPos
+                + glm::vec3(ctx.aimDir.x, 0.0f, ctx.aimDir.y) * ctx.power * 0.4f;
+            aimLine.update(cbPos, lineEnd);
+            aimLine.draw(line, projection * view);
+        }
+
         glfwSwapBuffers(window);
     }
 
+    aimLine.destroy();
     ballScene.destroy();
     tableScene.destroy();
     glfwDestroyWindow(window);
