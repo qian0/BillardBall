@@ -13,7 +13,7 @@ _Last updated: 2026-06-08_
 | M3 | Table & Static Scene | Done |
 | M4 | Basic Physics (linear only) | Done |
 | M5 | Cue Stick Input | Done |
-| M6 | Rolling Friction & Spin | Not started |
+| M6 | Rolling Friction & Spin | Done |
 | M7 | Basic Game Rules | Not started |
 | M8 | Visual Polish | Not started |
 
