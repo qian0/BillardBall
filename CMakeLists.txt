@@ -33,6 +33,8 @@ target_link_libraries(BillardBall PRIVATE
     glfw
     glm::glm
     dl
+    pthread
+    m
 )
 
 # Copy shaders and assets next to the binary so relative paths work

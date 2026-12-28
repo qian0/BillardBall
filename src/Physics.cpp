@@ -108,9 +108,14 @@ void Physics::step()
             float dx = b.pos.x - pocket.x;
             float dz = b.pos.z - pocket.z;
             if (dx * dx + dz * dz <= Table::kPocketR * Table::kPocketR) {
+                float speed = glm::length(glm::vec2(b.vel.x, b.vel.z));
                 b.pocketed = true;
                 b.vel = glm::vec3(0.0f);
                 b.angVel = glm::vec3(0.0f);
+                if (onCollision) {
+                    float intensity = glm::clamp(speed / 5.0f, 0.2f, 1.0f);
+                    onCollision(CollisionEvent::Pocket, intensity);
+                }
                 break;
             }
         }
@@ -123,13 +128,41 @@ void Physics::step()
 
         const float xMin = -Table::kLength * 0.5f + b.radius;
         const float xMax =  Table::kLength * 0.5f - b.radius;
-        if (b.pos.x < xMin) { b.pos.x = xMin; b.vel.x =  std::abs(b.vel.x) * kRestitution; }
-        if (b.pos.x > xMax) { b.pos.x = xMax; b.vel.x = -std::abs(b.vel.x) * kRestitution; }
+        if (b.pos.x < xMin) {
+            float impactSpeed = std::abs(b.vel.x) * kRestitution;
+            b.pos.x = xMin;
+            b.vel.x = impactSpeed;
+            if (onCollision && impactSpeed > kRestThreshold) {
+                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
+            }
+        }
+        if (b.pos.x > xMax) {
+            float impactSpeed = std::abs(b.vel.x) * kRestitution;
+            b.pos.x = xMax;
+            b.vel.x = -impactSpeed;
+            if (onCollision && impactSpeed > kRestThreshold) {
+                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
+            }
+        }
 
         const float zMin = -Table::kWidth * 0.5f + b.radius;
         const float zMax =  Table::kWidth * 0.5f - b.radius;
-        if (b.pos.z < zMin) { b.pos.z = zMin; b.vel.z =  std::abs(b.vel.z) * kRestitution; }
-        if (b.pos.z > zMax) { b.pos.z = zMax; b.vel.z = -std::abs(b.vel.z) * kRestitution; }
+        if (b.pos.z < zMin) {
+            float impactSpeed = std::abs(b.vel.z) * kRestitution;
+            b.pos.z = zMin;
+            b.vel.z = impactSpeed;
+            if (onCollision && impactSpeed > kRestThreshold) {
+                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
+            }
+        }
+        if (b.pos.z > zMax) {
+            float impactSpeed = std::abs(b.vel.z) * kRestitution;
+            b.pos.z = zMax;
+            b.vel.z = -impactSpeed;
+            if (onCollision && impactSpeed > kRestThreshold) {
+                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
+            }
+        }
     }
 
     // Sphere-sphere impulse + positional correction + partial tangential spin transfer.
@@ -159,6 +192,13 @@ void Physics::step()
             float j_imp = -(1.0f + kRestitution) * relVel / invMassSum;
             balls[i].vel -= n * j_imp * balls[i].invMass;
             balls[j].vel += n * j_imp * balls[j].invMass;
+
+            if (onCollision) {
+                float intensity = glm::clamp(-relVel / 6.0f, 0.0f, 1.0f);
+                if (intensity > 0.0f) {
+                    onCollision(CollisionEvent::BallBall, intensity);
+                }
+            }
 
             // Partial tangential friction transfer (throw + english/roll coupling).
             glm::vec3 relContactVel =

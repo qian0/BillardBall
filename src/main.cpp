@@ -12,6 +12,7 @@
 #include "BallScene.hpp"
 #include "TableScene.hpp"
 #include "Physics.hpp"
+#include "Audio.hpp"
 #include "AimLine.hpp"
 #include "GameState.hpp"
 #include "Table.hpp"
@@ -280,6 +281,13 @@ int main()
         };
     }
 
+    // --- Audio (degrades silently if no playback device is available) ---
+    Audio audio;
+    audio.init();
+    physics.onCollision = [&audio](Physics::CollisionEvent event, float intensity) {
+        audio.playCollision(event, intensity);
+    };
+
     GameState game;
     for (int i = 0; i < 16; ++i) {
         game.ballNumbers[i] = ballScene.balls[i].number;
@@ -357,6 +365,7 @@ int main()
         glfwSwapBuffers(window);
     }
 
+    audio.shutdown();
     aimLine.destroy();
     ballScene.destroy();
     tableScene.destroy();

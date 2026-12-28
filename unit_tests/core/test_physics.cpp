@@ -152,6 +152,63 @@ static void testPocketedBallIgnored()
     CHECK(p.balls[0].pos.x == 0.0f);
 }
 
+static void testCollisionEvents()
+{
+    int ballBallCount = 0;
+    int cushionCount  = 0;
+    int pocketCount   = 0;
+    bool allValidIntensity = true;
+
+    auto attach = [&](Physics &p) {
+        p.onCollision = [&](Physics::CollisionEvent ev, float intensity) {
+            if (!(intensity > 0.0f && intensity <= 1.0f)) {
+                allValidIntensity = false;
+            }
+            if (ev == Physics::CollisionEvent::BallBall)    { ++ballBallCount; }
+            if (ev == Physics::CollisionEvent::BallCushion) { ++cushionCount; }
+            if (ev == Physics::CollisionEvent::Pocket)      { ++pocketCount; }
+        };
+    };
+
+    // Ball-ball event
+    {
+        Physics p = makeEmptyPhysics();
+        attach(p);
+        p.balls[0].pocketed = false;
+        p.balls[0].pos = glm::vec3(-0.25f, Table::kBallR, 0.0f);
+        p.balls[0].vel = glm::vec3(3.0f, 0.0f, 0.0f);
+        p.balls[1].pocketed = false;
+        p.balls[1].pos = glm::vec3(0.0f, Table::kBallR, 0.0f);
+        p.balls[1].vel = glm::vec3(0.0f);
+        for (int i = 0; i < 30; ++i) { p.step(); }
+    }
+
+    // Cushion event
+    {
+        Physics p = makeEmptyPhysics();
+        attach(p);
+        p.balls[0].pocketed = false;
+        p.balls[0].pos = glm::vec3(Table::kLength * 0.5f - Table::kBallR - 0.05f, Table::kBallR, 0.0f);
+        p.balls[0].vel = glm::vec3(4.0f, 0.0f, 0.0f);
+        for (int i = 0; i < 20; ++i) { p.step(); }
+    }
+
+    // Pocket event
+    {
+        Physics p = makeEmptyPhysics();
+        attach(p);
+        p.balls[0].pocketed = false;
+        p.balls[0].pos = glm::vec3(Table::kPockets[0].x, Table::kBallR, Table::kPockets[0].z);
+        p.balls[0].vel = glm::vec3(2.0f, 0.0f, 0.0f);
+        p.step();
+    }
+
+    CHECK(ballBallCount >= 1);
+    CHECK(cushionCount >= 1);
+    CHECK(pocketCount == 1);
+    CHECK(allValidIntensity);
+}
+
 int main()
 {
     testHeadOnCollision();
@@ -161,6 +218,7 @@ int main()
     testFollowVsCenterVsDraw();
     testSideSpinDecaysToRest();
     testPocketedBallIgnored();
+    testCollisionEvents();
 
     if (gFailures == 0) {
         std::cout << "[PASS] All headless physics tests passed.\n";

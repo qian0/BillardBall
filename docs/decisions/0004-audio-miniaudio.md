@@ -1,6 +1,6 @@
 # ADR 0004: Collision Audio via Vendored `miniaudio`
 
-- **Status:** `proposed`
+- **Status:** `approved`
 - **Date:** 2026-12-28
 - **Scope:** `product`
 - **Backlog Ref / Source:** `0013` (follow-up to `0009` / PR #6)
