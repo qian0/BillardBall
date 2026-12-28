@@ -114,3 +114,15 @@ set_target_properties(test_physics PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/unit_tests/core
 )
 add_test(NAME test_physics COMMAND test_physics)
+
+add_executable(test_game_rules
+    ${CMAKE_SOURCE_DIR}/unit_tests/core/test_game_rules.cpp
+    ${CMAKE_SOURCE_DIR}/src/GameState.cpp
+    ${CMAKE_SOURCE_DIR}/src/Physics.cpp
+)
+target_include_directories(test_game_rules PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_game_rules PRIVATE glm::glm)
+set_target_properties(test_game_rules PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/unit_tests/core
+)
+add_test(NAME test_game_rules COMMAND test_game_rules)

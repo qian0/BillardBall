@@ -101,6 +101,21 @@ void Physics::step()
         }
     }
 
+    // Pocket capture check (4 corners + 2 side pockets) before cushion bounce.
+    for (auto &b : balls) {
+        if (b.pocketed || b.invMass == 0.0f) { continue; }
+        for (const auto &pocket : Table::kPockets) {
+            float dx = b.pos.x - pocket.x;
+            float dz = b.pos.z - pocket.z;
+            if (dx * dx + dz * dz <= Table::kPocketR * Table::kPocketR) {
+                b.pocketed = true;
+                b.vel = glm::vec3(0.0f);
+                b.angVel = glm::vec3(0.0f);
+                break;
+            }
+        }
+    }
+
     // Cushion plane reflections — resolved before sphere-sphere so balls cannot be
     // pushed out of bounds by a collision impulse applied in the same step.
     for (auto &b : balls) {

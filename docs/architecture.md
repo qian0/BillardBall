@@ -6,7 +6,7 @@
 
 A 3D billiard ball game built with C++17, OpenGL 3.3 core, GLFW, and GLM on Linux.
 
-- **Current `main`:** M6 (Rolling friction, sliding→rolling transition, spin state, follow/draw cue strikes, plus M5 aiming).
+- **Current `main`:** M7 (Playable 8-ball rules loop: 6 pockets, group assignment, turns, scratch re-spot, win/loss, window-title HUD).
 
 ## Stack & Dependencies
 
@@ -43,6 +43,7 @@ Enabled via `-DBUILD_TESTS=ON`. Each milestone keeps its own directory and froze
 - `m4/m4_1_movingBalls` — linear physics simulation
 - `m5/m5_1_aimAndShoot` — aiming, power, and shot state machine
 - `core/test_physics` — headless CTest suite for physics invariants (no GL context required)
+- `core/test_game_rules` — headless CTest suite for pockets and 8-ball rules
 
 ## Invariants
 
