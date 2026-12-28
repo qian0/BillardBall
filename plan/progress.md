@@ -15,7 +15,7 @@ _Last updated: 2026-12-28_
 | M5 | Cue Stick Input | Done |
 | M6 | Rolling Friction & Spin | Done |
 | M7 | Basic Game Rules | Done |
-| M8 | Visual Polish (shader) | Done (audio deferred) |
+| M8 | Visual Polish (shader) | Done |
 
 ---
 
@@ -101,14 +101,54 @@ _Last updated: 2026-12-28_
 
 ---
 
+## M5 — Cue Stick Input & Aim Line (Done)
+
+**What was built:**
+- `src/AimLine.hpp/cpp` and `shaders/line.vert/frag`: ray-projected aim line along the cue shot direction on the table plane
+- `main.cpp`: mouse aiming along the table plane, scroll-wheel shot power control while aiming, Space-to-shoot gated on `allAtRest()`
+- `unit_tests/m5/m5_1_aimAndShoot.cpp`: standalone aiming, power, and shot state-machine test
+
+---
+
+## M6 — Rolling Friction & Spin (Done)
+
+**What was built:**
+- `src/Physics.hpp/cpp`: sliding-to-rolling transition, angular velocity (`ω`), partial spin transfer, and `applyCueStrike()` with top-spin / back-spin input (Up/Down arrows)
+- `unit_tests/core/`: headless CTest suite (`test_physics`) verifying physics invariants without a GL context
+- Documented in [ADR 0002](../docs/decisions/0002-m6-rolling-friction-and-spin.md)
+
+---
+
+## M7 — Basic Game Rules (Done)
+
+**What was built:**
+- `src/GameState.hpp/cpp`: pure C++ 8-ball rules engine — 6 pockets, group assignment (solids/stripes), turn switching, scratch/foul handling, win/loss detection, and HUD state formatting
+- `unit_tests/core/`: headless CTest suite (`test_game_rules`) covering pockets and 8-ball rule transitions
+- Documented in [ADR 0003](../docs/decisions/0003-m7-8ball-game-rules.md)
+
+---
+
+## M8 — Visual Polish, Cushions, Ball-in-Hand & Audio (Done)
+
+**What was built:**
+- Visual polish (PR #6, PR #7): procedural pockets, soft blob shadows, felt and wood grain shading, and distinct stripes for balls 9–15
+- Notched pocket cushion rails (PR #8): cushion geometry notched cleanly around table pockets
+- Ball-in-hand cue placement (PR #9): `TurnPhase::BallInHand` placement after scratches with left-click / Enter / Space confirmation (plus headless unit tests in PR #13)
+- Procedural collision audio (PR #11, [ADR 0004](../docs/decisions/0004-audio-miniaudio.md)): `src/Audio.hpp/cpp` backed by vendored `third_party/miniaudio/miniaudio.h` (ball-ball click, cushion thud, pocket drop; graceful no-op without audio hardware)
+
+---
+
 ## Source File Index
 
 | File | Purpose |
 |------|---------|
-| `src/main.cpp` | Entry point, GLFW loop, camera + physics callbacks |
+| `src/main.cpp` | Entry point, GLFW loop, camera + physics + audio callbacks |
 | `src/BallScene.hpp/cpp` | 16 balls — mesh, textures, rack layout, static + physics draw |
-| `src/TableScene.hpp/cpp` | Table surface + four cushions, draw |
-| `src/Physics.hpp/cpp` | BallState, fixed-timestep step(), sphere-sphere + cushion collisions |
+| `src/TableScene.hpp/cpp` | Table surface + notched cushions, draw |
+| `src/Physics.hpp/cpp` | BallState, fixed-timestep step(), spin/friction, sphere-sphere + cushion collisions |
+| `src/AimLine.hpp/cpp` | Cue aim line rendering on the table plane |
+| `src/GameState.hpp/cpp` | Pure C++ 8-ball rules engine (turns, pockets, `BallInHand`, HUD) |
+| `src/Audio.hpp/cpp` | Procedural collision audio engine via vendored miniaudio |
 | `src/Mesh.hpp/cpp` | VAO/VBO/EBO; `uvSphere`, `quad`, `box` |
 | `src/Camera.hpp/cpp` | Spherical-coordinate orbiting camera |
 | `src/Shader.hpp/cpp` | GLSL program wrapper + uniform setters |
@@ -118,12 +158,20 @@ _Last updated: 2026-12-28_
 | `src/util.hpp` | `chdirToExe()` — portable asset path helper |
 | `shaders/phong.vert/frag` | Phong lighting + object-space decal (balls) |
 | `shaders/flat.vert/frag` | Derivative-normal flat shading (table, cushions) |
+| `shaders/line.vert/frag` | Unlit line shader (aim line) |
 | `unit_tests/m1/` | M1 triangle regression test + shaders |
 | `unit_tests/m2/` | M2 single numbered ball regression test + shaders |
 | `unit_tests/m3/` | M3 isolated scene tests + frozen BallScene/TableScene + shaders |
 | `unit_tests/m4/` | M4 single-ball physics test + frozen shaders |
+| `unit_tests/m5/` | M5 aim-and-shoot test + frozen shaders |
+| `unit_tests/core/` | Headless CTest suites (`test_physics`, `test_game_rules`) |
 | `third_party/stb/stb_truetype.h` | Vendored font rasterizer |
+| `third_party/miniaudio/miniaudio.h` | Vendored single-header audio library |
 | `assets/fonts/DejaVuSans-Bold.ttf` | Font for ball number labels |
+| `.github/workflows/ci.yml` | GitHub Actions CI build, headless tests, and leak guard |
+| `docs/architecture.md` | Living canonical architecture spec |
+| `docs/BACKLOG.md` | Project backlog and PR tracking table |
+| `docs/decisions/` | Architecture Decision Records (ADRs) |
 | `plan/plan_v0.md` | Architecture doc and milestone definitions |
 | `plan/plan_m3_details.md` | M3 detailed implementation plan |
 | `plan/plan_m4_detail.md` | M4 detailed implementation plan |
