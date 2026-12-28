@@ -28,7 +28,7 @@ void main()
         baseColor *= (1.0 + grain);
 
         // Soft blob shadow beneath every active ball.
-        if (uHasBalls == 1) {
+        if (uHasBalls == 1 && uBallR > 0.0) {
             float shadow = 1.0;
             for (int i = 0; i < 16; ++i) {
                 if (uBallPos[i].y < 0.0) { continue; }

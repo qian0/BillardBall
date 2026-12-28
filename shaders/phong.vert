@@ -12,6 +12,7 @@ uniform mat3 uNormalMatrix; // transpose(inverse(mat3(uModel))) — keeps normal
 out vec3 vWorldPos;   // world-space position of this vertex, used for lighting distance/direction in the fragment shader
 out vec3 vNormal;     // world-space surface normal, interpolated across the triangle for per-fragment Phong shading
 out vec3 vLocalNormal; // object-space normal — used for decal projection so the disc rotates with the ball
+out vec3 vLocalPos;    // object-space position — drives stripe band so it rolls with the ball
 out vec2 vTexCoord;   // UV passed through to the fragment shader for texture sampling
 
 void main()
@@ -20,6 +21,7 @@ void main()
     vWorldPos = worldPos.xyz;
     vNormal = uNormalMatrix * aNormal;
     vLocalNormal = aNormal;
+    vLocalPos = aPos;
     vTexCoord = aTexCoord;
     gl_Position = uProjection * uView * worldPos;
 }
