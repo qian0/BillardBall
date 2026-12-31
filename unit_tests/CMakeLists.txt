@@ -126,3 +126,14 @@ set_target_properties(test_game_rules PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/unit_tests/core
 )
 add_test(NAME test_game_rules COMMAND test_game_rules)
+
+add_executable(test_aim_path
+    ${CMAKE_SOURCE_DIR}/unit_tests/core/test_aim_path.cpp
+    ${CMAKE_SOURCE_DIR}/src/AimPath.cpp
+)
+target_include_directories(test_aim_path PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_aim_path PRIVATE glm::glm)
+set_target_properties(test_aim_path PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/unit_tests/core
+)
+add_test(NAME test_aim_path COMMAND test_aim_path)
