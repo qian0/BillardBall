@@ -16,6 +16,9 @@ out vec4 FragColor;
 void main()
 {
     vec3 N = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+    if (!gl_FrontFacing) {
+        N = -N;
+    }
     vec3 L = normalize(uLightDir);
 
     float ambient = 0.30;
@@ -40,13 +43,15 @@ void main()
             baseColor *= shadow;
         }
 
-        // Six table pockets (4 corners + 2 side pockets).
+        // Six table pockets (4 corners + 2 side pockets) — cut true holes through the felt.
         if (uPocketR > 0.0) {
             for (int i = 0; i < 6; ++i) {
                 float dist = length(vWorldPos.xz - uPockets[i]);
-                if (dist < uPocketR * 1.12) {
-                    float rim = smoothstep(uPocketR * 0.85, uPocketR * 1.12, dist);
-                    baseColor = mix(vec3(0.015, 0.015, 0.018), baseColor * 0.65, rim);
+                if (dist < uPocketR) {
+                    discard;
+                } else if (dist < uPocketR * 1.12) {
+                    float rim = smoothstep(uPocketR, uPocketR * 1.12, dist);
+                    baseColor *= mix(0.55, 1.0, rim);
                 }
             }
         }

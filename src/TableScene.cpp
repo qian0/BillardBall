@@ -9,7 +9,7 @@ static const glm::vec3 kFeltColor      = {0.08f, 0.38f, 0.08f};
 static const glm::vec3 kCushionColor   = {0.28f, 0.14f, 0.06f}; // matte hardwood rail
 static const glm::vec3 kUnderSlabColor = {0.08f, 0.085f, 0.095f}; // dark slate bed backing
 static const glm::vec3 kApronColor     = {0.22f, 0.105f, 0.045f}; // darker hardwood skirt
-static const glm::vec3 kPocketBagColor = {0.09f, 0.055f, 0.035f}; // dark leather drop cup
+static const glm::vec3 kPocketBagColor = {0.14f, 0.085f, 0.055f}; // dark leather drop cup
 static const glm::vec3 kCollarColor    = {0.42f, 0.30f, 0.14f};   // antique brass rim collar
 static const glm::vec3 kLegColor       = {0.20f, 0.095f, 0.04f};  // rich walnut leg
 static const glm::vec3 kFootPadColor   = {0.48f, 0.36f, 0.16f};   // brushed brass leveling foot
@@ -30,15 +30,15 @@ static constexpr float kApronBottomY = -0.45f;
 static constexpr float kApronT       =  0.16f;
 static constexpr float kApronInset   =  0.01f; // slight rail overhang over the apron skirt
 
-static constexpr float kPocketBagTopY    = -0.02f;
+static constexpr float kPocketBagTopY    = -0.002f;
 static constexpr float kPocketBagBottomY = -0.62f;
-static constexpr float kPocketBagTopR    = Table::kPocketR * 1.06f;
+static constexpr float kPocketBagTopR    = Table::kPocketR * 1.02f;
 static constexpr float kPocketBagBottomR = Table::kPocketR * 0.72f;
 static constexpr int   kPocketSegments   = 24;
 
-static constexpr float kCollarTopY    = -0.015f;
+static constexpr float kCollarTopY    = -0.01f;
 static constexpr float kCollarBottomY = -0.115f;
-static constexpr float kCollarR       = Table::kPocketR * 1.14f;
+static constexpr float kCollarR       = Table::kPocketR * 1.10f;
 
 static constexpr float kLegTopY    = -0.40f;
 static constexpr float kLegBottomY = -2.30f;
@@ -161,9 +161,12 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( (apronOuterX - kApronT * 0.5f), apronY, 0.0f)));
     s.shortApron.draw();
 
-    // 6 tapered pocket drop bags and brass rim collars under every hole in Table::kPockets
+    // 6 tapered pocket drop bags and brass rim collars under every hole in Table::kPockets.
+    // Disable face culling so the inside wall and bottom of each bag are visible through the holes.
     const float bagCenterY    = (kPocketBagTopY + kPocketBagBottomY) * 0.5f;
     const float collarCenterY = (kCollarTopY + kCollarBottomY) * 0.5f;
+    const GLboolean wasCullEnabled = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
 
     shader.setVec3("uColor", kPocketBagColor);
     for (const auto &p : Table::kPockets) {
@@ -175,6 +178,10 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     for (const auto &p : Table::kPockets) {
         shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(p.x, collarCenterY, p.z)));
         s.pocketCollar.draw();
+    }
+
+    if (wasCullEnabled) {
+        glEnable(GL_CULL_FACE);
     }
 
     // 4 sturdy wooden corner legs with brushed brass leveling foot pads
