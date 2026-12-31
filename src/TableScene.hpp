@@ -13,7 +13,9 @@ struct TableScene
     Mesh surface;
     Mesh longCushion;   // shared by the 4 long rail segments (2 north, 2 south)
     Mesh shortCushion;  // shared by the 2 short rail segments (west, east)
-    Mesh underSlab;     // solid dark slate bed backing below the felt
+    Mesh underSlabCore;       // center slate backing inside all 6 pocket cutouts
+    Mesh underSlabLongStrip;  // 4 north/south edge strips between corner and side pockets
+    Mesh underSlabShortStrip; // 2 west/east edge strips between corner pockets
     Mesh longApron;     // north/south hardwood skirt panels
     Mesh shortApron;    // west/east hardwood skirt panels
     Mesh pocketBag;     // shared tapered drop cup under each of the 6 pockets

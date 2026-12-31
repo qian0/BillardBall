@@ -181,6 +181,8 @@ Mesh Mesh::box(float halfW, float halfH, float halfD)
 Mesh Mesh::taperedCylinder(float topR, float bottomR, float height, int segments,
                            bool capTop, bool capBottom)
 {
+    if (segments < 3) { segments = 3; }
+
     const float yTop =  height * 0.5f;
     const float yBot = -height * 0.5f;
 

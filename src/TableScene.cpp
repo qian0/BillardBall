@@ -108,16 +108,38 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( shortCushionX, cushionY, 0.0f)));
     s.shortCushion.draw();
 
-    // Dark slate under-slab backing right below the felt (prevents seeing through from underneath)
-    const float underSlabY = (kUnderSlabTopY + kUnderSlabBottomY) * 0.5f;
+    // Dark slate under-slab notched around all 6 pockets (zero intersection with bags/collars)
+    const float underSlabY      = (kUnderSlabTopY + kUnderSlabBottomY) * 0.5f;
+    const float apronOuterX     = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
+    const float apronOuterZ     = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
+    const float slabOuterX      = apronOuterX - kApronT * 0.5f;
+    const float slabOuterZ      = apronOuterZ - kApronT * 0.5f;
+    const float coreHalfX       = Table::kLength * 0.5f - kApronPocketGap;
+    const float coreHalfZ       = Table::kWidth  * 0.5f - kApronPocketGap;
+    const float longStripMidX   = (coreHalfX + kApronPocketGap) * 0.5f;
+    const float longStripMidZ   = (slabOuterZ + coreHalfZ) * 0.5f;
+    const float shortStripMidX  = (slabOuterX + coreHalfX) * 0.5f;
+
     shader.setVec3("uColor", kUnderSlabColor);
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, underSlabY, 0.0f)));
-    s.underSlab.draw();
+    s.underSlabCore.draw();
+
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-longStripMidX, underSlabY, -longStripMidZ)));
+    s.underSlabLongStrip.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( longStripMidX, underSlabY, -longStripMidZ)));
+    s.underSlabLongStrip.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-longStripMidX, underSlabY,  longStripMidZ)));
+    s.underSlabLongStrip.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( longStripMidX, underSlabY,  longStripMidZ)));
+    s.underSlabLongStrip.draw();
+
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-shortStripMidX, underSlabY, 0.0f)));
+    s.underSlabShortStrip.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( shortStripMidX, underSlabY, 0.0f)));
+    s.underSlabShortStrip.draw();
 
     // Hardwood apron skirt notched around all 6 pockets so rails never slice into pocket bags/collars
     const float apronY      = (kApronTopY + kApronBottomY) * 0.5f;
-    const float apronOuterX = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
-    const float apronOuterZ = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
     const float longApronX  = Table::kLength * 0.25f;
     shader.setVec3("uColor", kApronColor);
 
@@ -188,10 +210,15 @@ TableScene TableScene::create()
 
     const float apronOuterHalfX = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
     const float apronOuterHalfZ = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
-    // Embed under-slab mid-way into the apron thickness: no coplanar faces with inner or
-    // outer apron walls and no daylight gap when viewed from below.
-    const float underSlabHalfX  = apronOuterHalfX - kApronT * 0.5f;
-    const float underSlabHalfZ  = apronOuterHalfZ - kApronT * 0.5f;
+    // Embed under-slab outer edges mid-way into the apron thickness: no coplanar faces with
+    // inner or outer apron walls, and notched around all 6 pockets so bags/collars stay clear.
+    const float slabOuterX      = apronOuterHalfX - kApronT * 0.5f;
+    const float slabOuterZ      = apronOuterHalfZ - kApronT * 0.5f;
+    const float coreHalfX       = Table::kLength * 0.5f - kApronPocketGap;
+    const float coreHalfZ       = Table::kWidth  * 0.5f - kApronPocketGap;
+    const float longStripHalfX  = (coreHalfX - kApronPocketGap) * 0.5f;
+    const float longStripHalfZ  = (slabOuterZ - coreHalfZ) * 0.5f;
+    const float shortStripHalfX = (slabOuterX - coreHalfX) * 0.5f;
     const float underSlabHalfH  = (kUnderSlabTopY - kUnderSlabBottomY) * 0.5f;
     const float apronHalfH      = (kApronTopY - kApronBottomY) * 0.5f;
     const float bagHeight       = kPocketBagTopY - kPocketBagBottomY;
@@ -203,12 +230,14 @@ TableScene TableScene::create()
     const float shortApronHalfZ = Table::kWidth * 0.5f - kApronPocketGap;
 
     TableScene s;
-    s.surface      = Mesh::quad(Table::kLength / 2.0f, Table::kWidth / 2.0f);
-    s.longCushion  = Mesh::box(longHalfX, Table::kCushionH / 2.0f, Table::kCushionT / 2.0f);
-    s.shortCushion = Mesh::box(Table::kCushionT / 2.0f, Table::kCushionH / 2.0f, shortHalfZ);
-    s.underSlab    = Mesh::box(underSlabHalfX, underSlabHalfH, underSlabHalfZ);
-    s.longApron    = Mesh::box(longApronHalfX, apronHalfH, kApronT * 0.5f);
-    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, shortApronHalfZ);
+    s.surface             = Mesh::quad(Table::kLength / 2.0f, Table::kWidth / 2.0f);
+    s.longCushion         = Mesh::box(longHalfX, Table::kCushionH / 2.0f, Table::kCushionT / 2.0f);
+    s.shortCushion        = Mesh::box(Table::kCushionT / 2.0f, Table::kCushionH / 2.0f, shortHalfZ);
+    s.underSlabCore       = Mesh::box(coreHalfX, underSlabHalfH, coreHalfZ);
+    s.underSlabLongStrip  = Mesh::box(longStripHalfX, underSlabHalfH, longStripHalfZ);
+    s.underSlabShortStrip = Mesh::box(shortStripHalfX, underSlabHalfH, coreHalfZ);
+    s.longApron           = Mesh::box(longApronHalfX, apronHalfH, kApronT * 0.5f);
+    s.shortApron          = Mesh::box(kApronT * 0.5f, apronHalfH, shortApronHalfZ);
     s.pocketBag    = Mesh::taperedCylinder(kPocketBagTopR, kPocketBagBottomR, bagHeight,
                                            kPocketSegments, false, true);
     s.pocketCollar = Mesh::taperedCylinder(kCollarR, kCollarR, collarHeight,
@@ -256,7 +285,9 @@ void TableScene::destroy()
     surface.destroy();
     longCushion.destroy();
     shortCushion.destroy();
-    underSlab.destroy();
+    underSlabCore.destroy();
+    underSlabLongStrip.destroy();
+    underSlabShortStrip.destroy();
     longApron.destroy();
     shortApron.destroy();
     pocketBag.destroy();
