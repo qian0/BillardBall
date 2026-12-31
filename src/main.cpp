@@ -19,6 +19,7 @@
 #include "AimLine.hpp"
 #include "AimPath.hpp"
 #include "CueHitOverlay.hpp"
+#include "PlayerHudOverlay.hpp"
 #include "HelpOverlay.hpp"
 #include "GameState.hpp"
 #include "Table.hpp"
@@ -467,6 +468,7 @@ int main(int argc, char **argv)
     TableScene tableScene   = TableScene::create();
     AimLine aimLine             = AimLine::create();
     CueHitOverlay cueHitOverlay = CueHitOverlay::create();
+    PlayerHudOverlay playerHud  = PlayerHudOverlay::create("assets/fonts/DejaVuSans-Bold.ttf");
     HelpOverlay helpOverlay     = HelpOverlay::create("assets/fonts/DejaVuSans-Bold.ttf");
 
     // --- Physics — seed positions from the static rack layout ---
@@ -636,6 +638,7 @@ int main(int argc, char **argv)
 
         cueHitOverlay.draw(overlay, ctx.windowW, ctx.windowH, ctx.spinSide, ctx.spinTop);
         cueHitOverlay.drawPowerBar(overlay, ctx.windowW, ctx.windowH, ctx.power, 0.5f, 10.0f);
+        playerHud.draw(overlay, ctx.windowW, ctx.windowH, game, physics);
 
         if (ctx.showHelp) {
             helpOverlay.draw(overlay, ctx.windowW, ctx.windowH);
@@ -649,6 +652,7 @@ int main(int argc, char **argv)
     physics.onCollision = nullptr;
     audio.shutdown();
     helpOverlay.destroy();
+    playerHud.destroy();
     cueHitOverlay.destroy();
     aimLine.destroy();
     ballScene.destroy();
