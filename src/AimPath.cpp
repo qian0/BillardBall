@@ -66,13 +66,64 @@ void appendDashedSegment(
     }
 }
 
+void reflectOnCushion(glm::vec2 &pos, glm::vec2 &dir,
+                      float tX, float tZ, float tieEps,
+                      float minX, float maxX, float minZ, float maxZ,
+                      int &bounces)
+{
+    const bool hitX = (tX <= tZ + tieEps);
+    const bool hitZ = (tZ <= tX + tieEps);
+    if (hitX) {
+        dir.x = -dir.x;
+        pos.x = (dir.x < 0.0f) ? maxX : minX;
+    }
+    if (hitZ) {
+        dir.y = -dir.y;
+        pos.y = (dir.y < 0.0f) ? maxZ : minZ;
+    }
+    ++bounces;
+}
+
+// Returns smallest non-negative t where |(origin + t*dir) - center| == radius,
+// or +inf if no forward intersection exists. If already strictly inside, returns 0.
+// If on boundary moving away or tangentially, returns +inf.
+float rayCircleHit(const glm::vec2 &origin, const glm::vec2 &dir,
+                   const glm::vec2 &center, float radius)
+{
+    const float kInf = std::numeric_limits<float>::infinity();
+    const glm::vec2 oc = origin - center;
+    const float b = glm::dot(oc, dir);
+    const float c = glm::dot(oc, oc) - radius * radius;
+
+    if (c < -1e-6f) {
+        return 0.0f;
+    }
+    if (c <= 1e-6f && b >= -1e-6f) {
+        return kInf;
+    }
+    if (b > 0.0f && c > 0.0f) {
+        return kInf;
+    }
+
+    const float disc = b * b - c;
+    if (disc < 0.0f) {
+        return kInf;
+    }
+    const float t = -b - std::sqrt(disc);
+    if (t < 0.0f) {
+        return (c <= 1e-6f) ? 0.0f : kInf;
+    }
+    return t;
+}
+
 } // namespace
 
 AimPathResult computeAimPath(
     const glm::vec3 &startPos,
     const glm::vec2 &aimDir,
     float power,
-    const AimPathConfig &config)
+    const AimPathConfig &config,
+    const std::vector<AimObstacle> &obstacles)
 {
     AimPathResult result;
 
@@ -124,32 +175,83 @@ AimPathResult computeAimPath(
         tX = std::max(0.0f, tX);
         tZ = std::max(0.0f, tZ);
 
-        const float tHit = std::min(tX, tZ);
+        const float tCushion = std::min(tX, tZ);
+
+        // Earliest pocket entry along this ray segment.
+        float tPocket = kInf;
+        if (config.stopAtPockets) {
+            for (const Table::Pocket &pk : Table::kPockets) {
+                const float t = rayCircleHit(pos, dir, glm::vec2(pk.x, pk.z), Table::kPocketR);
+                if (t < tPocket) {
+                    tPocket = t;
+                }
+            }
+        }
+
+        // Earliest obstacle ball contact along this ray segment.
+        float tBall = kInf;
+        for (const AimObstacle &ob : obstacles) {
+            const float t = rayCircleHit(pos, dir, ob.posXZ, ob.radius + Table::kBallR);
+            if (t < tBall) {
+                tBall = t;
+            }
+        }
+
+        const float tStop = std::min(tPocket, tBall);
+        const float tHit  = std::min(tCushion, tStop);
         if (!std::isfinite(tHit)) {
+            break;
+        }
+
+        // Stop immediately if we are already touching/inside a pocket or obstacle ball.
+        // Still enforce minLength (2 ball diameters by default) so the aim line stays visible.
+        const float minTarget = (config.minLength > 0.0f)
+            ? std::min(config.minLength, config.totalLength)
+            : 0.0f;
+
+        if (tStop <= kEps && tStop <= tCushion + kEps) {
+            const float segLen = (traveled < minTarget) ? (minTarget - traveled) : 0.0f;
+            if (segLen > kEps) {
+                const float segEndDist = traveled + segLen;
+                if (solidLength > traveled + kEps) {
+                    const float sEnd = std::min(segEndDist, solidLength);
+                    if (sEnd > traveled + kEps) {
+                        const glm::vec2 p1 = pos + dir * (sEnd - traveled);
+                        result.solidVerts.push_back(toPoint3D(pos, config.lineY, minX, maxX, minZ, maxZ));
+                        result.solidVerts.push_back(toPoint3D(p1,  config.lineY, minX, maxX, minZ, maxZ));
+                    }
+                }
+                if (segEndDist > solidLength + kEps) {
+                    appendDashedSegment(
+                        result.dashedVerts,
+                        pos, dir,
+                        traveled, segEndDist,
+                        solidLength,
+                        config.dashLen, config.gapLen,
+                        config.lineY,
+                        minX, maxX, minZ, maxZ
+                    );
+                }
+                traveled = segEndDist;
+            }
             break;
         }
 
         // Handle immediate boundary reflection (e.g., ball already resting on a cushion
         // aiming outward) without emitting a zero-length segment.
-        if (tHit <= kEps) {
-            const bool hitX = (tX <= tZ + kTieEps);
-            const bool hitZ = (tZ <= tX + kTieEps);
-            if (hitX) {
-                dir.x = -dir.x;
-                pos.x = (dir.x < 0.0f) ? maxX : minX;
-            }
-            if (hitZ) {
-                dir.y = -dir.y;
-                pos.y = (dir.y < 0.0f) ? maxZ : minZ;
-            }
-            ++bounces;
-            if (bounces > config.maxBounces) {
+        if (tCushion <= kEps) {
+            if (bounces >= config.maxBounces) {
                 break;
             }
+            reflectOnCushion(pos, dir, tX, tZ, kTieEps, minX, maxX, minZ, maxZ, bounces);
             continue;
         }
 
-        const float segLen = std::min(tHit, remaining);
+        const bool hitTerminal = (tStop <= remaining + kEps && tStop <= tCushion + kTieEps);
+        float segLen = std::min(tHit, remaining);
+        if (hitTerminal && traveled + segLen < minTarget) {
+            segLen = minTarget - traveled;
+        }
         const float segEndDist = traveled + segLen;
 
         // Solid portion: overlap of [traveled, segEndDist] with [0, solidLength].
@@ -181,25 +283,12 @@ AimPathResult computeAimPath(
         traveled  = segEndDist;
         remaining = config.totalLength - traveled;
 
-        if (remaining <= 1e-5f) {
+        if (hitTerminal || remaining <= 1e-5f || bounces >= config.maxBounces) {
             break;
         }
 
         // Reflect off whichever cushion(s) were hit (both for corner hits).
-        const bool hitX = (tX <= tZ + kTieEps);
-        const bool hitZ = (tZ <= tX + kTieEps);
-        if (hitX) {
-            dir.x = -dir.x;
-            pos.x = (dir.x < 0.0f) ? maxX : minX;
-        }
-        if (hitZ) {
-            dir.y = -dir.y;
-            pos.y = (dir.y < 0.0f) ? maxZ : minZ;
-        }
-        ++bounces;
-        if (bounces >= config.maxBounces) {
-            break;
-        }
+        reflectOnCushion(pos, dir, tX, tZ, kTieEps, minX, maxX, minZ, maxZ, bounces);
     }
 
     result.totalLength = traveled;
