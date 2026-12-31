@@ -23,6 +23,11 @@ struct Mesh
     // halfW along X, halfH along Y, halfD along Z.
     static Mesh box(float halfW, float halfH, float halfD);
 
+    // Generates a tapered cylinder (frustum) centered at the origin along the Y axis.
+    // Winding is outward-facing CCW for use with GL_CULL_FACE and the flat shader.
+    static Mesh taperedCylinder(float topR, float bottomR, float height, int segments,
+                                bool capTop = false, bool capBottom = true);
+
     // Draws the mesh using the currently bound shader program.
     void draw() const;
 

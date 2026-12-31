@@ -9,6 +9,7 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <vector>
 
 #include "Shader.hpp"
@@ -61,7 +62,20 @@ struct AppContext
     std::array<float, 2> playerPower = {4.5f, 4.5f}; // per-player impulse magnitude (m/s); Shift+Scroll or W/S adjusts
     float spinTop  = 0.0f;           // follow (+1) / draw (-1); Up/Down arrows adjust
     float spinSide = 0.0f;           // right (+1) / left (-1) english; Right/Left arrows adjust
+    std::mt19937 rng{std::random_device{}()};
 };
+
+// Generates a uniformly distributed random unit quaternion (Shoemake method).
+static glm::quat randomUnitQuat(std::mt19937 &rng)
+{
+    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+    const float u1 = dist(rng);
+    const float u2 = dist(rng) * 2.0f * static_cast<float>(M_PI);
+    const float u3 = dist(rng) * 2.0f * static_cast<float>(M_PI);
+    const float s1 = std::sqrt(1.0f - u1);
+    const float s2 = std::sqrt(u1);
+    return glm::quat(s2 * std::cos(u3), s1 * std::sin(u2), s1 * std::cos(u2), s2 * std::sin(u3));
+}
 
 static float &activePower(AppContext &ctx)
 {
@@ -196,7 +210,7 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
             ctx->physics->balls[i] = {
                 ctx->ballScene->balls[i].pos,
                 glm::vec3(0.0f),
-                glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                randomUnitQuat(ctx->rng),
                 Table::kBallR, 1.0f, false
             };
         }
@@ -512,6 +526,9 @@ int main(int argc, char **argv)
     ctx.ballScene   = &ballScene;
     ctx.helpOverlay = &helpOverlay;
     ctx.debugMode   = debugMode;
+    for (int i = 0; i < 16; ++i) {
+        physics.balls[i].rotation = randomUnitQuat(ctx.rng);
+    }
     ctx.projection = glm::perspective(
         glm::radians(45.0f),
         static_cast<float>(WINDOW_W) / WINDOW_H,
