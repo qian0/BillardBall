@@ -5,8 +5,25 @@
 
 #include "Shader.hpp"
 
-// Renders a toggleable 2D screen-space controls help overlay using a baked
-// stb_truetype font atlas from DejaVuSans-Bold.ttf.
+enum class ExitDialogButton
+{
+    None,
+    Yes,
+    No,
+};
+
+struct ExitDialogLayout
+{
+    float panelX = 0.0f, panelY = 0.0f, panelW = 0.0f, panelH = 0.0f;
+    float yesX0 = 0.0f, yesY0 = 0.0f, yesX1 = 0.0f, yesY1 = 0.0f;
+    float noX0 = 0.0f,  noY0 = 0.0f,  noX1 = 0.0f,  noY1 = 0.0f;
+    float baseScale = 1.0f;
+    float textScale = 0.90f;
+    float titleScale = 1.17f;
+};
+
+// Renders a toggleable 2D screen-space controls help overlay and an Exit Yes/No
+// confirmation dialog using a baked stb_truetype font atlas from DejaVuSans-Bold.ttf.
 struct HelpOverlay
 {
     static constexpr int kAtlasW = 512;
@@ -25,5 +42,10 @@ struct HelpOverlay
 
     static HelpOverlay create(const std::string &fontPath);
     void draw(Shader &shader, int windowW, int windowH) const;
+
+    ExitDialogLayout exitDialogLayout(int windowW, int windowH) const;
+    ExitDialogButton hitTestExitDialog(double mouseX, double mouseY, int windowW, int windowH) const;
+    void drawExitDialog(Shader &shader, int windowW, int windowH, ExitDialogButton hovered) const;
+
     void destroy();
 };

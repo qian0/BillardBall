@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <vector>
 
 #include "Shader.hpp"
 #include "Camera.hpp"
@@ -32,6 +33,7 @@ struct AppContext
     Physics *physics;
     GameState *game;
     const BallScene *ballScene;
+    const HelpOverlay *helpOverlay = nullptr;
     glm::mat4 projection = glm::mat4(1.0f);
     int windowW = WINDOW_W;
     int windowH = WINDOW_H;
@@ -41,6 +43,8 @@ struct AppContext
     bool leftDragged = false;
     bool debugMode = false;
     bool showHelp = false;
+    bool showExitDialog = false;
+    ExitDialogButton exitHover = ExitDialogButton::None;
     double pressMouseX = 0.0;
     double pressMouseY = 0.0;
     double lastMouseX = 0.0;
@@ -117,15 +121,36 @@ static void confirmCuePlacement(AppContext &ctx, GLFWwindow *window)
     }
 }
 
-// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; H toggles help; W/S power; Up/Down spin; Space shoots.
+// GLFW keyboard callback — Esc closes overlays or opens Exit dialog; R restarts; D toggles debug; H toggles help; W/S power; Up/Down spin; Space shoots.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
+        if (ctx->showHelp) {
+            ctx->showHelp = false;
+        } else if (ctx->showExitDialog) {
+            ctx->showExitDialog = false;
+            ctx->exitHover = ExitDialogButton::None;
+        } else {
+            ctx->showExitDialog = true;
+            double mx = 0.0, my = 0.0;
+            glfwGetCursorPos(window, &mx, &my);
+            ctx->exitHover = ctx->helpOverlay
+                ? ctx->helpOverlay->hitTestExitDialog(mx, my, ctx->windowW, ctx->windowH)
+                : ExitDialogButton::None;
+        }
+        return;
     }
     if (key == GLFW_KEY_H && action == GLFW_PRESS) {
+        if (ctx->showExitDialog) {
+            ctx->showExitDialog = false;
+            ctx->exitHover = ExitDialogButton::None;
+        }
         ctx->showHelp = !ctx->showHelp;
+        return;
+    }
+    if (ctx->showExitDialog) {
+        return;
     }
     if (key == GLFW_KEY_D && action == GLFW_PRESS) {
         ctx->debugMode = !ctx->debugMode;
@@ -201,6 +226,21 @@ static void onFramebufferResize(GLFWwindow *window, int width, int height)
 static void onMouseButton(GLFWwindow *window, int button, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
+    if (ctx->showExitDialog) {
+        if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_RELEASE && ctx->helpOverlay) {
+            double mx = 0.0, my = 0.0;
+            glfwGetCursorPos(window, &mx, &my);
+            const ExitDialogButton hit = ctx->helpOverlay->hitTestExitDialog(mx, my, ctx->windowW, ctx->windowH);
+            if (hit == ExitDialogButton::Yes) {
+                glfwSetWindowShouldClose(window, GLFW_TRUE);
+            } else if (hit == ExitDialogButton::No) {
+                ctx->showExitDialog = false;
+                ctx->exitHover = ExitDialogButton::None;
+            }
+        }
+        ctx->mouseDown = false;
+        return;
+    }
     if (button == GLFW_MOUSE_BUTTON_LEFT) {
         if (action == GLFW_PRESS) {
             ctx->mouseDown = true;
@@ -267,6 +307,14 @@ static bool cursorToTablePoint(double cx, double cy, int W, int H,
 static void onCursorPos(GLFWwindow *window, double x, double y)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
+    if (ctx->showExitDialog) {
+        ctx->lastMouseX = x;
+        ctx->lastMouseY = y;
+        ctx->exitHover = ctx->helpOverlay
+            ? ctx->helpOverlay->hitTestExitDialog(x, y, ctx->windowW, ctx->windowH)
+            : ExitDialogButton::None;
+        return;
+    }
     float dx = static_cast<float>(x - ctx->lastMouseX);
     float dy = static_cast<float>(y - ctx->lastMouseY);
     if (ctx->mouseDown && std::hypot(x - ctx->pressMouseX, y - ctx->pressMouseY) > 4.0) {
@@ -417,11 +465,12 @@ int main(int argc, char **argv)
     }
 
     AppContext ctx;
-    ctx.camera     = &camera;
-    ctx.physics    = &physics;
-    ctx.game       = &game;
-    ctx.ballScene  = &ballScene;
-    ctx.debugMode  = debugMode;
+    ctx.camera      = &camera;
+    ctx.physics     = &physics;
+    ctx.game        = &game;
+    ctx.ballScene   = &ballScene;
+    ctx.helpOverlay = &helpOverlay;
+    ctx.debugMode   = debugMode;
     ctx.projection = glm::perspective(
         glm::radians(45.0f),
         static_cast<float>(WINDOW_W) / WINDOW_H,
@@ -540,14 +589,28 @@ int main(int argc, char **argv)
         ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
         if (game.phase == TurnPhase::Aiming) {
-            const glm::vec3 cbPos = physics.balls[cueBallIndex(game)].pos;
-            const AimPathResult path = computeAimPath(cbPos, ctx.aimDir, ctx.power);
+            const int cueIdx = cueBallIndex(game);
+            const glm::vec3 cbPos = physics.balls[cueIdx].pos;
+            std::vector<AimObstacle> obstacles;
+            obstacles.reserve(15);
+            for (int i = 0; i < 16; ++i) {
+                if (i == cueIdx || physics.balls[i].pocketed) {
+                    continue;
+                }
+                obstacles.push_back({
+                    glm::vec2(physics.balls[i].pos.x, physics.balls[i].pos.z),
+                    physics.balls[i].radius
+                });
+            }
+            const AimPathResult path = computeAimPath(cbPos, ctx.aimDir, ctx.power, AimPathConfig{}, obstacles);
             aimLine.updatePath(path.solidVerts, path.dashedVerts);
             aimLine.drawPath(line, ctx.projection * view);
         }
 
         if (ctx.showHelp) {
             helpOverlay.draw(overlay, ctx.windowW, ctx.windowH);
+        } else if (ctx.showExitDialog) {
+            helpOverlay.drawExitDialog(overlay, ctx.windowW, ctx.windowH, ctx.exitHover);
         }
 
         glfwSwapBuffers(window);

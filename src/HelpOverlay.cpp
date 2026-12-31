@@ -368,6 +368,206 @@ void HelpOverlay::draw(Shader &shader, int windowW, int windowH) const
     if (prevDepthTest) { glEnable(GL_DEPTH_TEST); } else { glDisable(GL_DEPTH_TEST); }
 }
 
+ExitDialogLayout HelpOverlay::exitDialogLayout(int windowW, int windowH) const
+{
+    ExitDialogLayout lay;
+    if (windowW <= 0 || windowH <= 0) {
+        return lay;
+    }
+
+    const float rawTextScale = 0.95f;
+    const float rawTitleScale = rawTextScale * 1.25f;
+
+    float rawTitleW = 140.0f;
+    if (bakedChars) {
+        const auto *chars = static_cast<const stbtt_bakedchar *>(bakedChars);
+        rawTitleW = std::max(rawTitleW, measureText(chars, "Exit game?", rawTitleScale));
+    }
+
+    const float rawPadX = 36.0f;
+    const float rawPadY = 26.0f;
+    const float rawBtnW = 104.0f;
+    const float rawBtnH = 38.0f;
+    const float rawBtnGap = 24.0f;
+    const float rawTitleH = 36.0f;
+    const float rawRowGap = 22.0f;
+
+    const float rawBtnRowW = rawBtnW * 2.0f + rawBtnGap;
+    const float rawPanelW = rawPadX * 2.0f + std::max(rawTitleW, rawBtnRowW);
+    const float rawPanelH = rawPadY * 2.0f + rawTitleH + rawRowGap + rawBtnH;
+
+    const float availW = std::max(1.0f, static_cast<float>(windowW) - 16.0f);
+    const float availH = std::max(1.0f, static_cast<float>(windowH) - 16.0f);
+    const float s = std::min(1.0f, std::min(availW / rawPanelW, availH / rawPanelH));
+
+    lay.baseScale = s;
+    lay.textScale = rawTextScale * s;
+    lay.titleScale = rawTitleScale * s;
+    lay.panelW = rawPanelW * s;
+    lay.panelH = rawPanelH * s;
+    lay.panelX = (windowW - lay.panelW) * 0.5f;
+    lay.panelY = (windowH - lay.panelH) * 0.5f;
+
+    const float btnW = rawBtnW * s;
+    const float btnH = rawBtnH * s;
+    const float btnGap = rawBtnGap * s;
+    const float btnRowW = rawBtnRowW * s;
+    const float btnStartX = lay.panelX + (lay.panelW - btnRowW) * 0.5f;
+    const float btnY0 = lay.panelY + lay.panelH - rawPadY * s - btnH;
+
+    lay.yesX0 = btnStartX;
+    lay.yesY0 = btnY0;
+    lay.yesX1 = btnStartX + btnW;
+    lay.yesY1 = btnY0 + btnH;
+
+    lay.noX0 = btnStartX + btnW + btnGap;
+    lay.noY0 = btnY0;
+    lay.noX1 = lay.noX0 + btnW;
+    lay.noY1 = btnY0 + btnH;
+
+    return lay;
+}
+
+ExitDialogButton HelpOverlay::hitTestExitDialog(double mouseX, double mouseY, int windowW, int windowH) const
+{
+    const ExitDialogLayout lay = exitDialogLayout(windowW, windowH);
+    const float mx = static_cast<float>(mouseX);
+    const float my = static_cast<float>(mouseY);
+
+    if (mx >= lay.yesX0 && mx <= lay.yesX1 && my >= lay.yesY0 && my <= lay.yesY1) {
+        return ExitDialogButton::Yes;
+    }
+    if (mx >= lay.noX0 && mx <= lay.noX1 && my >= lay.noY0 && my <= lay.noY1) {
+        return ExitDialogButton::No;
+    }
+    return ExitDialogButton::None;
+}
+
+void HelpOverlay::drawExitDialog(Shader &shader, int windowW, int windowH, ExitDialogButton hovered) const
+{
+    if (!loaded || !bakedChars || windowW <= 0 || windowH <= 0) {
+        return;
+    }
+
+    const auto *chars = static_cast<const stbtt_bakedchar *>(bakedChars);
+    const ExitDialogLayout lay = exitDialogLayout(windowW, windowH);
+
+    // Save GL state we modify.
+    const GLboolean prevDepthTest = glIsEnabled(GL_DEPTH_TEST);
+    const GLboolean prevCullFace  = glIsEnabled(GL_CULL_FACE);
+    const GLboolean prevBlend     = glIsEnabled(GL_BLEND);
+    GLint prevSrcRGB = GL_ONE, prevDstRGB = GL_ZERO;
+    GLint prevSrcA = GL_ONE, prevDstA = GL_ZERO;
+    glGetIntegerv(GL_BLEND_SRC_RGB, &prevSrcRGB);
+    glGetIntegerv(GL_BLEND_DST_RGB, &prevDstRGB);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &prevSrcA);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &prevDstA);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    const glm::mat4 proj = glm::ortho(
+        0.0f, static_cast<float>(windowW),
+        static_cast<float>(windowH), 0.0f
+    );
+
+    shader.use();
+    shader.setMat4("uProj", proj);
+    shader.setInt("uTexture", 0);
+
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+
+    auto drawSolidRect = [&](float x0, float y0, float x1, float y1, glm::vec3 color, float alpha) {
+        std::vector<OverlayVertex> verts;
+        pushQuad(verts, x0, y0, x1, y1, 0, 0, 1, 1);
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(verts.size() * sizeof(OverlayVertex)),
+                     verts.data(), GL_DYNAMIC_DRAW);
+        shader.setInt("uUseTexture", 0);
+        shader.setVec3("uColor", color);
+        shader.setFloat("uAlpha", alpha);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+    };
+
+    // Subtle full-screen dim backdrop so modal focus is unmistakable.
+    drawSolidRect(0.0f, 0.0f, static_cast<float>(windowW), static_cast<float>(windowH),
+                  glm::vec3(0.0f, 0.0f, 0.0f), 0.35f);
+
+    // Gold border & dark translucent card matching HelpOverlay style.
+    const float b = 2.0f;
+    drawSolidRect(lay.panelX - b, lay.panelY - b, lay.panelX + lay.panelW + b, lay.panelY + lay.panelH + b,
+                  glm::vec3(0.95f, 0.85f, 0.25f), 0.65f);
+    drawSolidRect(lay.panelX, lay.panelY, lay.panelX + lay.panelW, lay.panelY + lay.panelH,
+                  glm::vec3(0.06f, 0.08f, 0.11f), 0.92f);
+
+    // Yes button border + fill.
+    const bool yesHover = (hovered == ExitDialogButton::Yes);
+    const float bb = 1.5f;
+    drawSolidRect(lay.yesX0 - bb, lay.yesY0 - bb, lay.yesX1 + bb, lay.yesY1 + bb,
+                  yesHover ? glm::vec3(1.0f, 0.92f, 0.35f) : glm::vec3(0.95f, 0.85f, 0.25f),
+                  yesHover ? 0.95f : 0.55f);
+    drawSolidRect(lay.yesX0, lay.yesY0, lay.yesX1, lay.yesY1,
+                  yesHover ? glm::vec3(0.32f, 0.26f, 0.10f) : glm::vec3(0.12f, 0.14f, 0.18f),
+                  0.95f);
+
+    // No button border + fill.
+    const bool noHover = (hovered == ExitDialogButton::No);
+    drawSolidRect(lay.noX0 - bb, lay.noY0 - bb, lay.noX1 + bb, lay.noY1 + bb,
+                  noHover ? glm::vec3(1.0f, 0.92f, 0.35f) : glm::vec3(0.75f, 0.78f, 0.82f),
+                  noHover ? 0.95f : 0.45f);
+    drawSolidRect(lay.noX0, lay.noY0, lay.noX1, lay.noY1,
+                  noHover ? glm::vec3(0.24f, 0.26f, 0.30f) : glm::vec3(0.12f, 0.14f, 0.18f),
+                  0.95f);
+
+    // Text labels.
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, fontTex);
+    shader.setInt("uUseTexture", 1);
+
+    auto drawCenteredText = [&](const char *text, float cx, float cy, float scale, glm::vec3 color) {
+        std::vector<OverlayVertex> verts;
+        const float w = measureText(chars, text, scale);
+        const float baselineY = cy + (kFontPixelHeight * scale) * 0.32f;
+        appendTextQuads(verts, chars, text, cx - w * 0.5f, baselineY, scale);
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(verts.size() * sizeof(OverlayVertex)),
+                     verts.data(), GL_DYNAMIC_DRAW);
+        shader.setVec3("uColor", color);
+        shader.setFloat("uAlpha", 1.0f);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+    };
+
+    drawCenteredText("Exit game?",
+                     lay.panelX + lay.panelW * 0.5f,
+                     lay.panelY + (26.0f + 18.0f) * lay.baseScale,
+                     lay.titleScale,
+                     glm::vec3(1.0f, 0.90f, 0.35f));
+
+    drawCenteredText("Yes",
+                     (lay.yesX0 + lay.yesX1) * 0.5f,
+                     (lay.yesY0 + lay.yesY1) * 0.5f,
+                     lay.textScale,
+                     yesHover ? glm::vec3(1.0f, 0.95f, 0.55f) : glm::vec3(0.95f, 0.96f, 0.98f));
+
+    drawCenteredText("No",
+                     (lay.noX0 + lay.noX1) * 0.5f,
+                     (lay.noY0 + lay.noY1) * 0.5f,
+                     lay.textScale,
+                     noHover ? glm::vec3(1.0f, 0.95f, 0.55f) : glm::vec3(0.95f, 0.96f, 0.98f));
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindVertexArray(0);
+
+    // Restore GL state.
+    glBlendFuncSeparate(prevSrcRGB, prevDstRGB, prevSrcA, prevDstA);
+    if (prevBlend)     { glEnable(GL_BLEND); }     else { glDisable(GL_BLEND); }
+    if (prevCullFace)  { glEnable(GL_CULL_FACE); } else { glDisable(GL_CULL_FACE); }
+    if (prevDepthTest) { glEnable(GL_DEPTH_TEST); } else { glDisable(GL_DEPTH_TEST); }
+}
+
 void HelpOverlay::destroy()
 {
     if (fontTex != 0) {

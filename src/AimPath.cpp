@@ -84,13 +84,46 @@ void reflectOnCushion(glm::vec2 &pos, glm::vec2 &dir,
     ++bounces;
 }
 
+// Returns smallest non-negative t where |(origin + t*dir) - center| == radius,
+// or +inf if no forward intersection exists. If already strictly inside, returns 0.
+// If on boundary moving away or tangentially, returns +inf.
+float rayCircleHit(const glm::vec2 &origin, const glm::vec2 &dir,
+                   const glm::vec2 &center, float radius)
+{
+    const float kInf = std::numeric_limits<float>::infinity();
+    const glm::vec2 oc = origin - center;
+    const float b = glm::dot(oc, dir);
+    const float c = glm::dot(oc, oc) - radius * radius;
+
+    if (c < -1e-6f) {
+        return 0.0f;
+    }
+    if (c <= 1e-6f && b >= -1e-6f) {
+        return kInf;
+    }
+    if (b > 0.0f && c > 0.0f) {
+        return kInf;
+    }
+
+    const float disc = b * b - c;
+    if (disc < 0.0f) {
+        return kInf;
+    }
+    const float t = -b - std::sqrt(disc);
+    if (t < 0.0f) {
+        return (c <= 1e-6f) ? 0.0f : kInf;
+    }
+    return t;
+}
+
 } // namespace
 
 AimPathResult computeAimPath(
     const glm::vec3 &startPos,
     const glm::vec2 &aimDir,
     float power,
-    const AimPathConfig &config)
+    const AimPathConfig &config,
+    const std::vector<AimObstacle> &obstacles)
 {
     AimPathResult result;
 
@@ -142,14 +175,42 @@ AimPathResult computeAimPath(
         tX = std::max(0.0f, tX);
         tZ = std::max(0.0f, tZ);
 
-        const float tHit = std::min(tX, tZ);
+        const float tCushion = std::min(tX, tZ);
+
+        // Earliest pocket entry along this ray segment.
+        float tPocket = kInf;
+        if (config.stopAtPockets) {
+            for (const Table::Pocket &pk : Table::kPockets) {
+                const float t = rayCircleHit(pos, dir, glm::vec2(pk.x, pk.z), Table::kPocketR);
+                if (t < tPocket) {
+                    tPocket = t;
+                }
+            }
+        }
+
+        // Earliest obstacle ball contact along this ray segment.
+        float tBall = kInf;
+        for (const AimObstacle &ob : obstacles) {
+            const float t = rayCircleHit(pos, dir, ob.posXZ, ob.radius + Table::kBallR);
+            if (t < tBall) {
+                tBall = t;
+            }
+        }
+
+        const float tStop = std::min(tPocket, tBall);
+        const float tHit  = std::min(tCushion, tStop);
         if (!std::isfinite(tHit)) {
+            break;
+        }
+
+        // Stop immediately if we are already touching/inside a pocket or obstacle ball.
+        if (tStop <= kEps && tStop <= tCushion + kEps) {
             break;
         }
 
         // Handle immediate boundary reflection (e.g., ball already resting on a cushion
         // aiming outward) without emitting a zero-length segment.
-        if (tHit <= kEps) {
+        if (tCushion <= kEps) {
             if (bounces >= config.maxBounces) {
                 break;
             }
@@ -157,6 +218,7 @@ AimPathResult computeAimPath(
             continue;
         }
 
+        const bool hitTerminal = (tStop <= remaining + kEps && tStop <= tCushion + kTieEps);
         const float segLen = std::min(tHit, remaining);
         const float segEndDist = traveled + segLen;
 
@@ -189,7 +251,7 @@ AimPathResult computeAimPath(
         traveled  = segEndDist;
         remaining = config.totalLength - traveled;
 
-        if (remaining <= 1e-5f || bounces >= config.maxBounces) {
+        if (hitTerminal || remaining <= 1e-5f || bounces >= config.maxBounces) {
             break;
         }
 

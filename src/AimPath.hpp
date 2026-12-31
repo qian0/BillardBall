@@ -15,6 +15,13 @@ struct AimPathResult
     int bounceCount   = 0;
 };
 
+// Minimal obstacle representation (e.g., an active non-cue ball on the table).
+struct AimObstacle
+{
+    glm::vec2 posXZ;
+    float radius;
+};
+
 struct AimPathConfig
 {
     float totalLength = Table::kLength;
@@ -23,14 +30,17 @@ struct AimPathConfig
     float gapLen      = 0.15f;
     float lineY       = Table::kBallR;
     int maxBounces    = 16;
+    bool stopAtPockets = true;
 };
 
 // Computes a cue-ball aim path inside the playing surface center-of-ball bounds,
-// reflecting off cushions up to config.maxBounces times until reaching config.totalLength.
+// stopping immediately on the first ball contact or pocket entry (when enabled),
+// or reflecting off cushions up to config.maxBounces times until config.totalLength.
 // Splits arc length into solid [0, solidLength] and dashed [solidLength, totalLength]
 // segments where solidLength = totalLength * clamp(power / maxPower, 0, 1).
 AimPathResult computeAimPath(
     const glm::vec3 &startPos,
     const glm::vec2 &aimDir,
     float power,
-    const AimPathConfig &config = AimPathConfig{});
+    const AimPathConfig &config = AimPathConfig{},
+    const std::vector<AimObstacle> &obstacles = {});

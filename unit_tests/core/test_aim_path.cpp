@@ -98,12 +98,16 @@ static void testCushionReflectionAccuracy()
         CHECK(std::abs(outDir.z + inDir.z) < 1e-3f);
     }
 
-    // Exact corner hit: from (maxX - 1, maxZ - 1) aiming (+1, +1) must reflect back (-1, -1).
+    // Exact corner hit: from (maxX - 1, maxZ - 1) aiming (+1, +1) must reflect back (-1, -1)
+    // when pocket stopping is disabled.
     const float maxX = Table::kLength * 0.5f - Table::kBallR;
+    AimPathConfig noPocketCfg;
+    noPocketCfg.stopAtPockets = false;
     AimPathResult corner = computeAimPath(
         glm::vec3(maxX - 1.0f, Table::kBallR, maxZ - 1.0f),
         glm::vec2(1.0f, 1.0f),
-        10.0f
+        10.0f,
+        noPocketCfg
     );
     CHECK(corner.solidVerts.size() >= 4);
     if (corner.solidVerts.size() >= 4) {
@@ -310,6 +314,55 @@ static void testOutOfRangePowerClamping()
     }
 }
 
+static void testStopsAtObstacleBallHeadOn()
+{
+    const glm::vec3 start(0.0f, Table::kBallR, 0.0f);
+    const std::vector<AimObstacle> obs = {
+        { glm::vec2(1.5f, 0.0f), Table::kBallR }
+    };
+    AimPathResult r = computeAimPath(start, glm::vec2(1.0f, 0.0f), 10.0f, AimPathConfig{}, obs);
+    const float expectedDist = 1.5f - 2.0f * Table::kBallR;
+    CHECK(r.bounceCount == 0);
+    CHECK(std::abs(r.totalLength - expectedDist) < 1e-3f);
+    CHECK(std::abs(sumSegmentLengths(r.solidVerts) - expectedDist) < 1e-3f);
+    CHECK(r.dashedVerts.empty());
+    CHECK(r.solidVerts.size() == 2);
+}
+
+static void testStopsAtPocketEntry()
+{
+    // Aim straight into the top side pocket at (0, -kWidth/2).
+    const float sidePocketZ = -Table::kWidth * 0.5f;
+    const glm::vec3 start(0.0f, Table::kBallR, 0.0f);
+    AimPathResult side = computeAimPath(start, glm::vec2(0.0f, -1.0f), 10.0f);
+    const float expectedSideDist = std::abs(sidePocketZ) - Table::kPocketR;
+    CHECK(side.bounceCount == 0);
+    CHECK(std::abs(side.totalLength - expectedSideDist) < 1e-3f);
+    CHECK(side.solidVerts.size() == 2);
+
+    // Aim straight into the (+X, +Z) corner pocket.
+    const float cornerX = Table::kLength * 0.5f;
+    const float cornerZ = Table::kWidth  * 0.5f;
+    const glm::vec3 cornerStart(cornerX - 1.5f, Table::kBallR, cornerZ - 1.5f);
+    AimPathResult corner = computeAimPath(cornerStart, glm::vec2(1.0f, 1.0f), 10.0f);
+    const float expectedCornerDist = std::hypot(1.5f, 1.5f) - Table::kPocketR;
+    CHECK(corner.bounceCount == 0);
+    CHECK(std::abs(corner.totalLength - expectedCornerDist) < 1e-3f);
+    CHECK(corner.solidVerts.size() == 2);
+}
+
+static void testMissesOffAxisObstacleBall()
+{
+    const glm::vec3 start(0.0f, Table::kBallR, 0.0f);
+    // Offset laterally by 0.25m (> 2 * kBallR = 0.20m) so the ray passes cleanly beside it.
+    const std::vector<AimObstacle> obs = {
+        { glm::vec2(1.5f, 0.25f), Table::kBallR }
+    };
+    AimPathResult r = computeAimPath(start, glm::vec2(1.0f, 0.0f), 10.0f, AimPathConfig{}, obs);
+    CHECK(std::abs(r.totalLength - Table::kLength) < 1e-3f);
+    CHECK(r.bounceCount >= 1);
+}
+
 int main()
 {
     testTotalLengthStraightAndAngled();
@@ -321,6 +374,9 @@ int main()
     testContinuousDashPhaseAcrossBounce();
     testStartOnCushionAimingOutward();
     testOutOfRangePowerClamping();
+    testStopsAtObstacleBallHeadOn();
+    testStopsAtPocketEntry();
+    testMissesOffAxisObstacleBall();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " aim path test(s) failed\n";
