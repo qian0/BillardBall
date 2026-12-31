@@ -31,7 +31,7 @@ static constexpr HelpRow kHelpRows[] = {
     { "Mouse",                    "Aim cue ball" },
     { "LClick / Space",           "Shoot (or place cue ball)" },
     { "W / S  or  Shift+Scroll",  "Adjust power (0.5 - 10.0)" },
-    { "Up / Down",                "Adjust spin (draw / follow, -100% to +100%)" },
+    { "Arrow Keys",               "Cue hit point / spin (center = none)" },
     { "Right Drag",               "Orbit camera" },
     { "Middle / Shift+Right Drag","Pan camera" },
     { "Scroll",                   "Zoom camera" },

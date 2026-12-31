@@ -7,21 +7,27 @@
 
 #include "Table.hpp"
 
-// Applies a cue strike with optional follow (+1) or draw (-1) spin.
-void Physics::applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed, float topSpin)
+// Applies a cue strike with optional follow (+1) / draw (-1) and side-spin/english (+1 right, -1 left).
+void Physics::applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed,
+                             float topSpin, float sideSpin)
 {
     float len = glm::length(dirXZ);
     if (len < 1e-6f) { return; }
     glm::vec2 dir = dirXZ / len;
 
-    float clampedSpin = glm::clamp(topSpin, -1.0f, 1.0f);
+    float clampedTopSpin = glm::clamp(topSpin, -1.0f, 1.0f);
+    float clampedSideSpin = glm::clamp(sideSpin, -1.0f, 1.0f);
     ball.vel = glm::vec3(dir.x, 0.0f, dir.y) * speed;
 
     // Pure rolling angular velocity for vel=(vx, 0, vz) is (vz/R, 0, -vx/R).
     // Scale by topSpin factor so +1 gives strong follow and -1 gives strong draw.
     float maxSpinOmega = (speed / ball.radius) * 1.6f;
     glm::vec3 rollAxis(dir.y, 0.0f, -dir.x);
-    ball.angVel = rollAxis * (clampedSpin * maxSpinOmega);
+    ball.angVel = rollAxis * (clampedTopSpin * maxSpinOmega);
+
+    // Hitting right of center (+sideSpin) imparts clockwise spin viewed from above (-angVel.y).
+    float maxSideOmega = (speed / ball.radius) * 1.6f;
+    ball.angVel.y = -clampedSideSpin * maxSideOmega;
 }
 
 // Advances one fixed timestep: friction/integrate -> cushions -> sphere-sphere pairs.

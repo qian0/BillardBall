@@ -125,6 +125,50 @@ static void testFollowVsCenterVsDraw()
     CHECK(centerX < followX);
 }
 
+static void testSideSpinStrikeAndDecay()
+{
+    // Default sideSpin (0.0f) produces angVel.y == 0.0f.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f);
+        CHECK(p.balls[0].angVel.y == 0.0f);
+    }
+
+    // Positive sideSpin produces negative angVel.y; negative produces positive angVel.y.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, 1.0f);
+        const float posSideOmegaY = p.balls[0].angVel.y;
+        CHECK(posSideOmegaY < 0.0f);
+
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, -1.0f);
+        const float negSideOmegaY = p.balls[0].angVel.y;
+        CHECK(negSideOmegaY > 0.0f);
+        CHECK(std::abs(posSideOmegaY + negSideOmegaY) < 1e-5f);
+    }
+
+    // angVel.y imparted by applyCueStrike decays toward 0 over Physics::step() ticks.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, 0.75f);
+        const float initialAbsY = std::abs(p.balls[0].angVel.y);
+        CHECK(initialAbsY > 0.0f);
+
+        for (int i = 0; i < 60; ++i) { p.step(); }
+        CHECK(std::abs(p.balls[0].angVel.y) < initialAbsY);
+
+        for (int i = 0; i < 120 * 40; ++i) {
+            p.step();
+            if (std::abs(p.balls[0].angVel.y) == 0.0f) { break; }
+        }
+        CHECK(std::abs(p.balls[0].angVel.y) == 0.0f);
+    }
+}
+
 static void testSideSpinDecaysToRest()
 {
     Physics p = makeEmptyPhysics();
@@ -269,6 +313,7 @@ int main()
     testDeceleratesToRest();
     testSlidingToRollingTransition();
     testFollowVsCenterVsDraw();
+    testSideSpinStrikeAndDecay();
     testSideSpinDecaysToRest();
     testPocketedBallIgnored();
     testCollisionEvents();

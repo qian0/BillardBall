@@ -39,9 +39,11 @@ public:
     std::array<BallState, 16> balls;
     std::function<void(CollisionEvent, float intensity)> onCollision;
 
-    // Applies a cue strike in horizontal direction dirXZ with linear speed (m/s)
-    // and optional follow/draw spin in [-1, 1] (+1 = top-spin, -1 = back-spin).
-    static void applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed, float topSpin = 0.0f);
+    // Applies a cue strike in horizontal direction dirXZ with linear speed (m/s),
+    // optional follow/draw spin in [-1, 1] (+1 = top-spin, -1 = back-spin),
+    // and optional side-spin/english in [-1, 1] (+1 = right of center, -1 = left of center).
+    static void applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed,
+                               float topSpin = 0.0f, float sideSpin = 0.0f);
 
     // Advances one fixed timestep: friction/integration -> cushions -> ball-ball pairs.
     void step();

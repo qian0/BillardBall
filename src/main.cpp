@@ -17,6 +17,7 @@
 #include "Audio.hpp"
 #include "AimLine.hpp"
 #include "AimPath.hpp"
+#include "CueHitOverlay.hpp"
 #include "HelpOverlay.hpp"
 #include "GameState.hpp"
 #include "Table.hpp"
@@ -51,8 +52,9 @@ struct AppContext
     int shotCushionHits = 0;
     int shotPocketEvents = 0;
     glm::vec2 aimDir = {1.0f, 0.0f}; // unit vector in XZ plane toward the aim target
-    float power = 4.5f;              // impulse magnitude (m/s); Shift+Scroll or W/S adjusts this
-    float spin  = 0.0f;              // follow (+1) / draw (-1); Up/Down arrows adjust
+    float power    = 4.5f;           // impulse magnitude (m/s); Shift+Scroll or W/S adjusts this
+    float spinTop  = 0.0f;           // follow (+1) / draw (-1); Up/Down arrows adjust
+    float spinSide = 0.0f;           // right (+1) / left (-1) english; Right/Left arrows adjust
 };
 
 static const char *phaseName(TurnPhase phase)
@@ -83,20 +85,32 @@ static int cueBallIndex(const GameState &game)
     return 0;
 }
 
+static void adjustSpin(AppContext &ctx, float dSide, float dTop)
+{
+    ctx.spinSide += dSide;
+    ctx.spinTop += dTop;
+    const float len = std::hypot(ctx.spinSide, ctx.spinTop);
+    if (len > 1.0f) {
+        ctx.spinSide /= len;
+        ctx.spinTop /= len;
+    }
+}
+
 static void fireShot(AppContext &ctx, GLFWwindow *window)
 {
     ctx.game->beginShot(*ctx.physics);
-    Physics::applyCueStrike(ctx.physics->balls[cueBallIndex(*ctx.game)], ctx.aimDir, ctx.power, ctx.spin);
+    Physics::applyCueStrike(ctx.physics->balls[cueBallIndex(*ctx.game)],
+                            ctx.aimDir, ctx.power, ctx.spinTop, ctx.spinSide);
     ctx.shotStartTime = glfwGetTime();
     ctx.nextStuckWarningTime = ctx.shotStartTime + 10.0;
     ctx.shotBallBallHits = 0;
     ctx.shotCushionHits = 0;
     ctx.shotPocketEvents = 0;
-    glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spin).c_str());
+    glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spinTop).c_str());
     if (ctx.debugMode) {
         std::cout << "[DEBUG] Shot fired: P" << (ctx.game->currentPlayer + 1)
                   << " power=" << ctx.power
-                  << " spin=" << ctx.spin
+                  << " spin=(" << ctx.spinTop << ", " << ctx.spinSide << ")"
                   << " aimDir=(" << ctx.aimDir.x << ", " << ctx.aimDir.y << ")\n";
     }
 }
@@ -106,7 +120,7 @@ static void confirmCuePlacement(AppContext &ctx, GLFWwindow *window)
     const int cueIdx = cueBallIndex(*ctx.game);
     const glm::vec3 pos = ctx.physics->balls[cueIdx].pos;
     if (ctx.game->placeCueBall(*ctx.physics, pos)) {
-        glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spin).c_str());
+        glfwSetWindowTitle(window, ctx.game->windowTitle(ctx.power, ctx.spinTop).c_str());
         if (ctx.debugMode) {
             std::cout << "[DEBUG] Cue ball placed at ("
                       << pos.x << ", " << pos.y << ", " << pos.z << ")\n";
@@ -117,7 +131,7 @@ static void confirmCuePlacement(AppContext &ctx, GLFWwindow *window)
     }
 }
 
-// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; H toggles help; W/S power; Up/Down spin; Space shoots.
+// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; H toggles help; W/S power; Arrows spin; Space shoots.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
@@ -148,7 +162,7 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
         ctx->shotBallBallHits = 0;
         ctx->shotCushionHits = 0;
         ctx->shotPocketEvents = 0;
-        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
         if (ctx->debugMode) {
             std::cout << "[DEBUG] Restarted rack\n";
         }
@@ -156,19 +170,27 @@ static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int
     if (ctx->game->phase == TurnPhase::Aiming && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
         if (key == GLFW_KEY_W) {
             ctx->power = glm::clamp(ctx->power + 0.5f, 0.5f, 10.0f);
-            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
         }
         if (key == GLFW_KEY_S) {
             ctx->power = glm::clamp(ctx->power - 0.5f, 0.5f, 10.0f);
-            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
         }
         if (key == GLFW_KEY_UP) {
-            ctx->spin = glm::clamp(ctx->spin + 0.25f, -1.0f, 1.0f);
-            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+            adjustSpin(*ctx, 0.0f, 0.25f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
         }
         if (key == GLFW_KEY_DOWN) {
-            ctx->spin = glm::clamp(ctx->spin - 0.25f, -1.0f, 1.0f);
-            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+            adjustSpin(*ctx, 0.0f, -0.25f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
+        }
+        if (key == GLFW_KEY_RIGHT) {
+            adjustSpin(*ctx, 0.25f, 0.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
+        }
+        if (key == GLFW_KEY_LEFT) {
+            adjustSpin(*ctx, -0.25f, 0.0f);
+            glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
         }
     }
     if (ctx->game->phase == TurnPhase::BallInHand && action == GLFW_PRESS
@@ -328,7 +350,7 @@ static void onScroll(GLFWwindow *window, double /*xOffset*/, double yOffset)
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (isShiftHeld(window) && ctx->game->phase == TurnPhase::Aiming) {
         ctx->power = glm::clamp(ctx->power + 0.5f * static_cast<float>(yOffset), 0.5f, 10.0f);
-        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spin).c_str());
+        glfwSetWindowTitle(window, ctx->game->windowTitle(ctx->power, ctx->spinTop).c_str());
     } else {
         ctx->camera->onScroll(static_cast<float>(yOffset));
     }
@@ -376,7 +398,7 @@ int main(int argc, char **argv)
     std::cout << "OpenGL " << glGetString(GL_VERSION)
               << "  renderer: " << glGetString(GL_RENDERER) << '\n';
     std::cout << "Mouse=aim | LClick/Space=shoot | Scroll=zoom | Shift+Scroll/W/S=power | "
-                 "RDrag=orbit | MDrag/Shift+RDrag=pan | Up/Down=spin | R=restart | D=debug | H=help | Esc=quit\n";
+                 "RDrag=orbit | MDrag/Shift+RDrag=pan | Arrows=spin | R=restart | D=debug | H=help | Esc=quit\n";
     if (debugMode) {
         std::cout << "[DEBUG] Debug logging ON\n";
     }
@@ -391,8 +413,9 @@ int main(int argc, char **argv)
     // --- Scene ---
     BallScene ballScene     = BallScene::create("assets/fonts/DejaVuSans-Bold.ttf");
     TableScene tableScene   = TableScene::create();
-    AimLine aimLine         = AimLine::create();
-    HelpOverlay helpOverlay = HelpOverlay::create("assets/fonts/DejaVuSans-Bold.ttf");
+    AimLine aimLine             = AimLine::create();
+    CueHitOverlay cueHitOverlay = CueHitOverlay::create();
+    HelpOverlay helpOverlay     = HelpOverlay::create("assets/fonts/DejaVuSans-Bold.ttf");
 
     // --- Physics — seed positions from the static rack layout ---
     Physics physics;
@@ -500,7 +523,7 @@ int main(int argc, char **argv)
                 ctx.shotBallBallHits = 0;
                 ctx.shotCushionHits = 0;
                 ctx.shotPocketEvents = 0;
-                glfwSetWindowTitle(window, game.windowTitle(ctx.power, ctx.spin).c_str());
+                glfwSetWindowTitle(window, game.windowTitle(ctx.power, ctx.spinTop).c_str());
             } else if (ctx.debugMode && now >= ctx.nextStuckWarningTime) {
                 int fastestIdx = -1;
                 float fastestSpeed = -1.0f;
@@ -546,6 +569,8 @@ int main(int argc, char **argv)
             aimLine.drawPath(line, ctx.projection * view);
         }
 
+        cueHitOverlay.draw(overlay, ctx.windowW, ctx.windowH, ctx.spinSide, ctx.spinTop);
+
         if (ctx.showHelp) {
             helpOverlay.draw(overlay, ctx.windowW, ctx.windowH);
         }
@@ -556,6 +581,7 @@ int main(int argc, char **argv)
     physics.onCollision = nullptr;
     audio.shutdown();
     helpOverlay.destroy();
+    cueHitOverlay.destroy();
     aimLine.destroy();
     ballScene.destroy();
     tableScene.destroy();
