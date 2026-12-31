@@ -30,7 +30,8 @@
     ```
   - Clamp both `topSpin` and `sideSpin` to `[-1.0f, 1.0f]`.
   - Keep existing `topSpin` calculation (`rollAxis * (clampedTopSpin * maxSpinOmega)`) unchanged.
-  - Set vertical angular velocity: `float maxSideOmega = (speed / ball.radius) * 1.6f; ball.angVel.y = -clampedSideSpin * maxSideOmega;` (right-of-center positive `sideSpin` induces clockwise spin viewed from above, i.e., negative `angVel.y` in right-handed Y-up coordinates).
+  - Set vertical angular velocity: `float maxSideOmega = (speed / ball.radius) * 0.5f; ball.angVel.y = -clampedSideSpin * maxSideOmega;` (right-of-center positive `sideSpin` induces clockwise spin viewed from above, i.e., negative `angVel.y` in right-handed Y-up coordinates).
+  - Tune `kSpinDrag` from `1.20f` to `15.0f` rad/s² so even a max-power (`10.0`), max-sidespin (`1.0`) shot (`50 rad/s`) settles within `~3.3s` instead of stalling `TurnPhase::InMotion` for >2 minutes, and snap residual `angVel.y` to `0.0f` when below `kAngRestThreshold` in the rest-snap block.
 - **`src/CueHitOverlay.hpp` & `src/CueHitOverlay.cpp`:**
   - Renders a compact dark translucent card with subtle gold border in the top-right corner, matching `HelpOverlay`'s visual style.
   - Draws a white filled cue ball circle with subtle outline ring, center crosshairs, and a red dot at `(centerX + spinSide * maxDotRadius, centerY - spinTop * maxDotRadius)`.

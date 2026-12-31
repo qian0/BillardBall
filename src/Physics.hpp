@@ -27,7 +27,7 @@ public:
     static constexpr float kGravity          = 9.81f;
     static constexpr float kSlidingFriction  = 0.25f;  // kinetic Coulomb friction while slipping
     static constexpr float kRollingFriction  = 0.06f;  // tuned for 9.0-unit table scale
-    static constexpr float kSpinDrag         = 1.20f;  // vertical spin (english) decay rate (rad/s^2)
+    static constexpr float kSpinDrag         = 15.0f;  // vertical spin (english) decay rate (rad/s^2)
     static constexpr float kBallBallFriction = 0.06f;  // tangential friction for partial spin transfer
     static constexpr float kRestitution      = 0.85f;  // ball-ball and ball-cushion
     static constexpr float kSlipThreshold    = 0.01f;  // contact-point slip speed below which ball rolls

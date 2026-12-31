@@ -169,6 +169,35 @@ static void testSideSpinStrikeAndDecay()
     }
 }
 
+static void testMaxSideSpinReachesRestQuickly()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 10.0f, 0.0f, 1.0f);
+
+    CHECK(!p.allAtRest());
+    int spinRestStep = -1;
+    int fullRestStep = -1;
+    for (int step = 1; step <= 120 * 15; ++step) {
+        p.step();
+        if (spinRestStep < 0 && std::abs(p.balls[0].angVel.y) <= Physics::kAngRestThreshold) {
+            spinRestStep = step;
+        }
+        if (p.allAtRest()) {
+            fullRestStep = step;
+            break;
+        }
+    }
+    std::cout << "  max-power max-sidespin: angVel.y settled at step=" << spinRestStep
+              << " (" << (spinRestStep >= 0 ? spinRestStep * Physics::kDt : -1.0f) << "s)"
+              << ", full rest at step=" << fullRestStep
+              << " (" << (fullRestStep >= 0 ? fullRestStep * Physics::kDt : -1.0f) << "s)\n";
+    CHECK(spinRestStep >= 0 && spinRestStep <= 600);
+    CHECK(fullRestStep >= 0);
+    CHECK(p.allAtRest());
+}
+
 static void testSideSpinDecaysToRest()
 {
     Physics p = makeEmptyPhysics();
@@ -314,6 +343,7 @@ int main()
     testSlidingToRollingTransition();
     testFollowVsCenterVsDraw();
     testSideSpinStrikeAndDecay();
+    testMaxSideSpinReachesRestQuickly();
     testSideSpinDecaysToRest();
     testPocketedBallIgnored();
     testCollisionEvents();

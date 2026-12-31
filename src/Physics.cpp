@@ -26,7 +26,7 @@ void Physics::applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed,
     ball.angVel = rollAxis * (clampedTopSpin * maxSpinOmega);
 
     // Hitting right of center (+sideSpin) imparts clockwise spin viewed from above (-angVel.y).
-    float maxSideOmega = (speed / ball.radius) * 1.6f;
+    float maxSideOmega = (speed / ball.radius) * 0.5f;
     ball.angVel.y = -clampedSideSpin * maxSideOmega;
 }
 
@@ -94,6 +94,9 @@ void Physics::step()
             b.vel.z = 0.0f;
             b.angVel.x = 0.0f;
             b.angVel.z = 0.0f;
+            if (std::abs(b.angVel.y) < kAngRestThreshold) {
+                b.angVel.y = 0.0f;
+            }
         }
 
         // Position integration.
