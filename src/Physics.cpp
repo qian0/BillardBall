@@ -7,21 +7,26 @@
 
 #include "Table.hpp"
 
-// Applies a cue strike with optional follow (+1) or draw (-1) spin.
-void Physics::applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed, float topSpin)
+// Applies a cue strike with optional follow (+1) / draw (-1) and side-spin/english (+1 right, -1 left).
+void Physics::applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed,
+                             float topSpin, float sideSpin)
 {
     float len = glm::length(dirXZ);
     if (len < 1e-6f) { return; }
     glm::vec2 dir = dirXZ / len;
 
-    float clampedSpin = glm::clamp(topSpin, -1.0f, 1.0f);
+    float clampedTopSpin = glm::clamp(topSpin, -1.0f, 1.0f);
+    float clampedSideSpin = glm::clamp(sideSpin, -1.0f, 1.0f);
     ball.vel = glm::vec3(dir.x, 0.0f, dir.y) * speed;
 
-    // Pure rolling angular velocity for vel=(vx, 0, vz) is (vz/R, 0, -vx/R).
-    // Scale by topSpin factor so +1 gives strong follow and -1 gives strong draw.
-    float maxSpinOmega = (speed / ball.radius) * 1.6f;
+    // Hitting right of center (+sideSpin) imparts counter-clockwise spin viewed from above
+    // (+angVel.y in right-handed Y-up coordinates), so a straight-on cushion bounce rebounds right.
+    float maxSpinOmega = (speed / ball.radius) * 3.0f;
     glm::vec3 rollAxis(dir.y, 0.0f, -dir.x);
-    ball.angVel = rollAxis * (clampedSpin * maxSpinOmega);
+    ball.angVel = rollAxis * (clampedTopSpin * maxSpinOmega);
+
+    float maxSideOmega = (speed / ball.radius) * 0.5f;
+    ball.angVel.y = clampedSideSpin * maxSideOmega;
 }
 
 // Advances one fixed timestep: friction/integrate -> cushions -> sphere-sphere pairs.
@@ -88,6 +93,9 @@ void Physics::step()
             b.vel.z = 0.0f;
             b.angVel.x = 0.0f;
             b.angVel.z = 0.0f;
+            if (std::abs(b.angVel.y) < kAngRestThreshold) {
+                b.angVel.y = 0.0f;
+            }
         }
 
         // Position integration.
@@ -123,47 +131,61 @@ void Physics::step()
         }
     }
 
-    // Cushion plane reflections — resolved before sphere-sphere so balls cannot be
-    // pushed out of bounds by a collision impulse applied in the same step.
+    // Cushion plane reflections with tangential spin (english) coupling — resolved before
+    // sphere-sphere so balls cannot be pushed out of bounds by a collision impulse in the same step.
+    constexpr float kCushionFriction = 0.25f;
+    auto applyCushionBounce = [&](BallState &b, const glm::vec3 &inwardNormal, float &normalVel) {
+        const float incomingSpeed = std::max(0.0f, -glm::dot(b.vel, inwardNormal));
+        const float normalSign = (inwardNormal.x != 0.0f ? inwardNormal.x : inwardNormal.z);
+        const float impactSpeed = incomingSpeed * kRestitution;
+        normalVel = normalSign * impactSpeed;
+
+        if (incomingSpeed > 1e-5f) {
+            const float jn = (1.0f + kRestitution) * incomingSpeed;
+            const glm::vec3 rc = -inwardNormal * b.radius;
+            const glm::vec3 vc = b.vel + glm::cross(b.angVel, rc);
+            glm::vec3 vt = vc - glm::dot(vc, inwardNormal) * inwardNormal;
+            vt.y = 0.0f;
+            const float tangSpeed = glm::length(vt);
+            if (tangSpeed > 1e-5f) {
+                const float jt = std::min(kCushionFriction * jn, tangSpeed / 3.5f);
+                glm::vec3 tImp = -(vt / tangSpeed) * jt;
+                tImp.y = 0.0f;
+                b.vel += tImp;
+                b.vel.y = 0.0f;
+                const float invInertia = 2.5f / (b.radius * b.radius);
+                b.angVel += glm::cross(rc, tImp) * invInertia;
+            }
+        }
+
+        if (onCollision && impactSpeed > kRestThreshold) {
+            onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
+        }
+    };
+
     for (auto &b : balls) {
         if (b.pocketed || b.invMass == 0.0f) { continue; }
 
         const float xMin = -Table::kLength * 0.5f + b.radius;
         const float xMax =  Table::kLength * 0.5f - b.radius;
         if (b.pos.x < xMin) {
-            float impactSpeed = std::abs(b.vel.x) * kRestitution;
             b.pos.x = xMin;
-            b.vel.x = impactSpeed;
-            if (onCollision && impactSpeed > kRestThreshold) {
-                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
-            }
+            applyCushionBounce(b, glm::vec3(1.0f, 0.0f, 0.0f), b.vel.x);
         }
         if (b.pos.x > xMax) {
-            float impactSpeed = std::abs(b.vel.x) * kRestitution;
             b.pos.x = xMax;
-            b.vel.x = -impactSpeed;
-            if (onCollision && impactSpeed > kRestThreshold) {
-                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
-            }
+            applyCushionBounce(b, glm::vec3(-1.0f, 0.0f, 0.0f), b.vel.x);
         }
 
         const float zMin = -Table::kWidth * 0.5f + b.radius;
         const float zMax =  Table::kWidth * 0.5f - b.radius;
         if (b.pos.z < zMin) {
-            float impactSpeed = std::abs(b.vel.z) * kRestitution;
             b.pos.z = zMin;
-            b.vel.z = impactSpeed;
-            if (onCollision && impactSpeed > kRestThreshold) {
-                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
-            }
+            applyCushionBounce(b, glm::vec3(0.0f, 0.0f, 1.0f), b.vel.z);
         }
         if (b.pos.z > zMax) {
-            float impactSpeed = std::abs(b.vel.z) * kRestitution;
             b.pos.z = zMax;
-            b.vel.z = -impactSpeed;
-            if (onCollision && impactSpeed > kRestThreshold) {
-                onCollision(CollisionEvent::BallCushion, glm::clamp(impactSpeed / 6.0f, 0.0f, 1.0f));
-            }
+            applyCushionBounce(b, glm::vec3(0.0f, 0.0f, -1.0f), b.vel.z);
         }
     }
 

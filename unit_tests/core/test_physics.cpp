@@ -125,6 +125,127 @@ static void testFollowVsCenterVsDraw()
     CHECK(centerX < followX);
 }
 
+static void testSideSpinStrikeAndDecay()
+{
+    // Default sideSpin (0.0f) produces angVel.y == 0.0f.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f);
+        CHECK(p.balls[0].angVel.y == 0.0f);
+    }
+
+    // Right-handed Y-up: positive sideSpin (right of center) produces positive angVel.y;
+    // negative sideSpin produces negative angVel.y.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, 1.0f);
+        const float posSideOmegaY = p.balls[0].angVel.y;
+        CHECK(posSideOmegaY > 0.0f);
+
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, -1.0f);
+        const float negSideOmegaY = p.balls[0].angVel.y;
+        CHECK(negSideOmegaY < 0.0f);
+        CHECK(std::abs(posSideOmegaY + negSideOmegaY) < 1e-5f);
+    }
+
+    // angVel.y imparted by applyCueStrike decays toward 0 over Physics::step() ticks.
+    {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
+        Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, 0.0f, 0.75f);
+        const float initialAbsY = std::abs(p.balls[0].angVel.y);
+        CHECK(initialAbsY > 0.0f);
+
+        for (int i = 0; i < 60; ++i) { p.step(); }
+        CHECK(std::abs(p.balls[0].angVel.y) < initialAbsY);
+
+        for (int i = 0; i < 120 * 40; ++i) {
+            p.step();
+            if (std::abs(p.balls[0].angVel.y) == 0.0f) { break; }
+        }
+        CHECK(std::abs(p.balls[0].angVel.y) == 0.0f);
+    }
+}
+
+static void testMaxSideSpinReachesRestQuickly()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(-2.0f, Table::kBallR, 0.0f);
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 10.0f, 0.0f, 1.0f);
+
+    CHECK(!p.allAtRest());
+    int spinRestStep = -1;
+    int fullRestStep = -1;
+    for (int step = 1; step <= 120 * 15; ++step) {
+        p.step();
+        if (spinRestStep < 0 && std::abs(p.balls[0].angVel.y) <= Physics::kAngRestThreshold) {
+            spinRestStep = step;
+        }
+        if (p.allAtRest()) {
+            fullRestStep = step;
+            break;
+        }
+    }
+    std::cout << "  max-power max-sidespin: angVel.y settled at step=" << spinRestStep
+              << " (" << (spinRestStep >= 0 ? spinRestStep * Physics::kDt : -1.0f) << "s)"
+              << ", full rest at step=" << fullRestStep
+              << " (" << (fullRestStep >= 0 ? fullRestStep * Physics::kDt : -1.0f) << "s)\n";
+    CHECK(spinRestStep >= 0 && spinRestStep <= 600);
+    CHECK(fullRestStep >= 0);
+    CHECK(p.allAtRest());
+}
+
+static void testCushionEnglishChangesReboundAngle()
+{
+    auto reboundVel = [](float sideSpin) {
+        Physics p = makeEmptyPhysics();
+        p.balls[0].pocketed = false;
+        // Start slightly off-center from the side pocket (z = 0 is a side pocket at x = 0).
+        p.balls[0].pos = glm::vec3(1.5f, Table::kBallR, Table::kWidth * 0.5f - Table::kBallR - 0.08f);
+        Physics::applyCueStrike(p.balls[0], glm::vec2(0.0f, 1.0f), 5.0f, 0.0f, sideSpin);
+        for (int i = 0; i < 15; ++i) {
+            p.step();
+            if (p.balls[0].vel.z < 0.0f) { break; }
+        }
+        return p.balls[0].vel;
+    };
+
+    const glm::vec3 rightEng = reboundVel(1.0f);
+    const glm::vec3 noEng    = reboundVel(0.0f);
+    const glm::vec3 leftEng  = reboundVel(-1.0f);
+
+    const float rightAngleDeg = glm::degrees(std::atan2(rightEng.x, -rightEng.z));
+    const float leftAngleDeg  = glm::degrees(std::atan2(leftEng.x, -leftEng.z));
+    std::cout << "  cushion english rebound (+Z rail): right(vx=" << rightEng.x
+              << ", angle=" << rightAngleDeg << "deg), left(vx=" << leftEng.x
+              << ", angle=" << leftAngleDeg << "deg)\n";
+
+    CHECK(std::abs(noEng.x) < 1e-3f);
+    // Facing +Z, shooter's right is -X; right english rebounds toward -X, left toward +X.
+    CHECK(rightEng.x < -0.2f);
+    CHECK(leftEng.x > 0.2f);
+}
+
+static void testOpenTableDrawReversesVelocity()
+{
+    Physics p = makeEmptyPhysics();
+    p.balls[0].pocketed = false;
+    p.balls[0].pos = glm::vec3(0.0f, Table::kBallR, 0.0f);
+    Physics::applyCueStrike(p.balls[0], glm::vec2(1.0f, 0.0f), 4.0f, -1.0f, 0.0f);
+
+    float minVelX = p.balls[0].vel.x;
+    for (int i = 0; i < 120 * 3; ++i) {
+        p.step();
+        minVelX = std::min(minVelX, p.balls[0].vel.x);
+    }
+    std::cout << "  open-table full draw min vel.x=" << minVelX << '\n';
+    CHECK(minVelX < 0.0f);
+}
+
 static void testSideSpinDecaysToRest()
 {
     Physics p = makeEmptyPhysics();
@@ -269,6 +390,10 @@ int main()
     testDeceleratesToRest();
     testSlidingToRollingTransition();
     testFollowVsCenterVsDraw();
+    testSideSpinStrikeAndDecay();
+    testMaxSideSpinReachesRestQuickly();
+    testCushionEnglishChangesReboundAngle();
+    testOpenTableDrawReversesVelocity();
     testSideSpinDecaysToRest();
     testPocketedBallIgnored();
     testCollisionEvents();

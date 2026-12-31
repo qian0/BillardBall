@@ -27,7 +27,7 @@ public:
     static constexpr float kGravity          = 9.81f;
     static constexpr float kSlidingFriction  = 0.25f;  // kinetic Coulomb friction while slipping
     static constexpr float kRollingFriction  = 0.06f;  // tuned for 9.0-unit table scale
-    static constexpr float kSpinDrag         = 1.20f;  // vertical spin (english) decay rate (rad/s^2)
+    static constexpr float kSpinDrag         = 15.0f;  // vertical spin (english) decay rate (rad/s^2)
     static constexpr float kBallBallFriction = 0.06f;  // tangential friction for partial spin transfer
     static constexpr float kRestitution      = 0.85f;  // ball-ball and ball-cushion
     static constexpr float kSlipThreshold    = 0.01f;  // contact-point slip speed below which ball rolls
@@ -39,9 +39,11 @@ public:
     std::array<BallState, 16> balls;
     std::function<void(CollisionEvent, float intensity)> onCollision;
 
-    // Applies a cue strike in horizontal direction dirXZ with linear speed (m/s)
-    // and optional follow/draw spin in [-1, 1] (+1 = top-spin, -1 = back-spin).
-    static void applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed, float topSpin = 0.0f);
+    // Applies a cue strike in horizontal direction dirXZ with linear speed (m/s),
+    // optional follow/draw spin in [-1, 1] (+1 = top-spin, -1 = back-spin),
+    // and optional side-spin/english in [-1, 1] (+1 = right of center, -1 = left of center).
+    static void applyCueStrike(BallState &ball, glm::vec2 dirXZ, float speed,
+                               float topSpin = 0.0f, float sideSpin = 0.0f);
 
     // Advances one fixed timestep: friction/integration -> cushions -> ball-ball pairs.
     void step();
