@@ -487,6 +487,73 @@ void PlayerHudOverlay::draw(Shader &shader, int windowW, int windowH,
         }
     }
 
+    // 5. Centered top-middle winner banner on GameOver.
+    if (game.phase == TurnPhase::GameOver && game.winner >= 0) {
+        const std::string winText = "Player " + std::to_string(game.winner + 1) + " Wins!";
+        const char *subText = "Press R to restart";
+
+        constexpr float kRawWinTextScale = 1.15f;
+        constexpr float kRawSubTextScale = 0.72f;
+        constexpr float kRawWinPadX = 28.0f;
+        constexpr float kRawWinPadY = 12.0f;
+        constexpr float kRawWinGap = 6.0f;
+        constexpr float kRawWinBorder = 2.0f;
+
+        const float rawWinW = measureText(chars, winText.c_str(), kRawWinTextScale);
+        const float rawSubW = measureText(chars, subText, kRawSubTextScale);
+        const float rawWinH = kFontPixelHeight * kRawWinTextScale;
+        const float rawSubH = kFontPixelHeight * kRawSubTextScale;
+
+        const float rawBannerW = std::max(rawWinW, rawSubW) + kRawWinPadX * 2.0f;
+        const float rawBannerH = kRawWinPadY * 2.0f + rawWinH * 0.82f + kRawWinGap + rawSubH * 0.82f;
+
+        const float winAvailW = std::max(1.0f, static_cast<float>(windowW) - kRawMargin * 2.0f);
+        const float winAvailH = std::max(1.0f, static_cast<float>(windowH) - kRawMargin * 2.0f);
+        const float bs = std::min(1.0f, std::min(winAvailW / rawBannerW, winAvailH / rawBannerH));
+
+        const float bannerW = rawBannerW * bs;
+        const float bannerH = rawBannerH * bs;
+        const float bannerX = (static_cast<float>(windowW) - bannerW) * 0.5f;
+        const float bannerY = kRawMargin * bs;
+        const float bBorder = std::max(1.0f, kRawWinBorder * bs);
+
+        const float winTextScale = kRawWinTextScale * bs;
+        const float subTextScale = kRawSubTextScale * bs;
+        const float winW = rawWinW * bs;
+        const float subW = rawSubW * bs;
+
+        // Solid card geometry (bright gold border + dark translucent backing).
+        shader.setInt("uUseTexture", 0);
+        {
+            std::vector<OverlayVertex> verts;
+            pushQuad(verts, bannerX - bBorder, bannerY - bBorder,
+                     bannerX + bannerW + bBorder, bannerY + bannerH + bBorder);
+            drawVertices(vbo, shader, verts, glm::vec3(1.0f, 0.90f, 0.30f), 0.80f);
+        }
+        {
+            std::vector<OverlayVertex> verts;
+            pushQuad(verts, bannerX, bannerY, bannerX + bannerW, bannerY + bannerH);
+            drawVertices(vbo, shader, verts, glm::vec3(0.06f, 0.08f, 0.11f), 0.86f);
+        }
+
+        // Banner text.
+        shader.setInt("uUseTexture", 1);
+        const float bannerCx = bannerX + bannerW * 0.5f;
+        const float winBaselineY = bannerY + kRawWinPadY * bs + (rawWinH * 0.78f) * bs;
+        const float subBaselineY = winBaselineY + (kRawWinGap + rawSubH * 0.82f) * bs;
+
+        {
+            std::vector<OverlayVertex> verts;
+            appendTextQuads(verts, chars, winText.c_str(), bannerCx - winW * 0.5f, winBaselineY, winTextScale);
+            drawVertices(vbo, shader, verts, glm::vec3(1.0f, 0.92f, 0.40f), 1.0f);
+        }
+        {
+            std::vector<OverlayVertex> verts;
+            appendTextQuads(verts, chars, subText, bannerCx - subW * 0.5f, subBaselineY, subTextScale);
+            drawVertices(vbo, shader, verts, glm::vec3(0.76f, 0.80f, 0.86f), 0.92f);
+        }
+    }
+
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
 
