@@ -212,6 +212,117 @@ void CueHitOverlay::draw(Shader &shader, int windowW, int windowH,
     if (prevDepthTest) { glEnable(GL_DEPTH_TEST); } else { glDisable(GL_DEPTH_TEST); }
 }
 
+void CueHitOverlay::drawPowerBar(Shader &shader, int windowW, int windowH,
+                                 float power, float /*minPower*/, float maxPower) const
+{
+    if (!loaded || windowW <= 0 || windowH <= 0 || maxPower <= 0.0f) {
+        return;
+    }
+
+    constexpr float kMargin = 20.0f;
+    constexpr float kCardPad = 12.0f;
+    constexpr float kBallRadius = 52.0f;
+    constexpr float kCardSize = (kBallRadius + kCardPad) * 2.0f;
+    constexpr float kBorder = 1.5f;
+    constexpr float kBarGap = 14.0f;
+    constexpr float kBarW = 28.0f;
+    constexpr float kBarH = 190.0f;
+    constexpr float kInnerPad = 3.0f;
+
+    const float barX = static_cast<float>(windowW) - kMargin - kBarW;
+    const float barY = kMargin + kCardSize + kBarGap;
+
+    const float t = glm::clamp(power / maxPower, 0.0f, 1.0f);
+
+    // Smooth color ramp: green -> yellow -> orange/red.
+    glm::vec3 fillColor;
+    if (t < 0.5f) {
+        const float u = t * 2.0f;
+        fillColor = glm::mix(glm::vec3(0.20f, 0.85f, 0.35f),
+                             glm::vec3(0.95f, 0.85f, 0.20f), u);
+    } else {
+        const float u = (t - 0.5f) * 2.0f;
+        fillColor = glm::mix(glm::vec3(0.95f, 0.85f, 0.20f),
+                             glm::vec3(0.95f, 0.22f, 0.18f), u);
+    }
+
+    // Save GL state we modify.
+    const GLboolean prevDepthTest = glIsEnabled(GL_DEPTH_TEST);
+    const GLboolean prevCullFace  = glIsEnabled(GL_CULL_FACE);
+    const GLboolean prevBlend     = glIsEnabled(GL_BLEND);
+    GLint prevSrcRGB = GL_ONE, prevDstRGB = GL_ZERO;
+    GLint prevSrcA = GL_ONE, prevDstA = GL_ZERO;
+    glGetIntegerv(GL_BLEND_SRC_RGB, &prevSrcRGB);
+    glGetIntegerv(GL_BLEND_DST_RGB, &prevDstRGB);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &prevSrcA);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &prevDstA);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    const glm::mat4 proj = glm::ortho(
+        0.0f, static_cast<float>(windowW),
+        static_cast<float>(windowH), 0.0f
+    );
+
+    shader.use();
+    shader.setMat4("uProj", proj);
+    shader.setInt("uUseTexture", 0);
+
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+
+    // 1. Subtle gold border.
+    {
+        std::vector<OverlayVertex> verts;
+        pushQuad(verts, barX - kBorder, barY - kBorder,
+                 barX + kBarW + kBorder, barY + kBarH + kBorder);
+        drawVertices(vbo, shader, verts, glm::vec3(0.95f, 0.85f, 0.25f), 0.55f);
+    }
+
+    // 2. Dark translucent backing matching HelpOverlay / CueHitOverlay.
+    {
+        std::vector<OverlayVertex> verts;
+        pushQuad(verts, barX, barY, barX + kBarW, barY + kBarH);
+        drawVertices(vbo, shader, verts, glm::vec3(0.06f, 0.08f, 0.11f), 0.78f);
+    }
+
+    // 3. Bottom-to-top power fill.
+    const float innerW = kBarW - kInnerPad * 2.0f;
+    const float innerH = kBarH - kInnerPad * 2.0f;
+    const float fillH = innerH * t;
+    if (fillH > 0.5f) {
+        std::vector<OverlayVertex> verts;
+        const float x0 = barX + kInnerPad;
+        const float x1 = x0 + innerW;
+        const float y1 = barY + kBarH - kInnerPad;
+        const float y0 = y1 - fillH;
+        pushQuad(verts, x0, y0, x1, y1);
+        drawVertices(vbo, shader, verts, fillColor, 0.92f);
+    }
+
+    // 4. Subtle quarter tick marks.
+    {
+        std::vector<OverlayVertex> verts;
+        for (int i = 1; i <= 3; ++i) {
+            const float ty = barY + kInnerPad + innerH * (static_cast<float>(i) * 0.25f);
+            pushQuad(verts, barX + kInnerPad, ty - 0.5f,
+                     barX + kBarW - kInnerPad, ty + 0.5f);
+        }
+        drawVertices(vbo, shader, verts, glm::vec3(0.95f, 0.96f, 0.98f), 0.25f);
+    }
+
+    glBindVertexArray(0);
+
+    // Restore GL state.
+    glBlendFuncSeparate(prevSrcRGB, prevDstRGB, prevSrcA, prevDstA);
+    if (prevBlend)     { glEnable(GL_BLEND); }     else { glDisable(GL_BLEND); }
+    if (prevCullFace)  { glEnable(GL_CULL_FACE); } else { glDisable(GL_CULL_FACE); }
+    if (prevDepthTest) { glEnable(GL_DEPTH_TEST); } else { glDisable(GL_DEPTH_TEST); }
+}
+
 void CueHitOverlay::destroy()
 {
     if (vbo != 0) {

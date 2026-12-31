@@ -29,12 +29,14 @@
                                float topSpin = 0.0f, float sideSpin = 0.0f);
     ```
   - Clamp both `topSpin` and `sideSpin` to `[-1.0f, 1.0f]`.
-  - Keep existing `topSpin` calculation (`rollAxis * (clampedTopSpin * maxSpinOmega)`) unchanged.
-  - Set vertical angular velocity: `float maxSideOmega = (speed / ball.radius) * 0.5f; ball.angVel.y = -clampedSideSpin * maxSideOmega;` (right-of-center positive `sideSpin` induces clockwise spin viewed from above, i.e., negative `angVel.y` in right-handed Y-up coordinates).
+  - Keep `topSpin` axis calculation unchanged, boosted from `1.6f` to `maxSpinOmega = (speed / ball.radius) * 3.0f` so full draw (`topSpin = -1.0f`) visibly reverses on open felt.
+  - Set vertical angular velocity: `float maxSideOmega = (speed / ball.radius) * 0.5f; ball.angVel.y = clampedSideSpin * maxSideOmega;` (right-of-center positive `sideSpin` induces counter-clockwise spin viewed from above, i.e., positive `angVel.y` in right-handed Y-up coordinates, so a straight-on cushion bounce rebounds to the shooter's right).
+  - Add `applyCushionBounce` helper coupling `angVel.y` into tangential velocity during all 4 rail reflections using the exact 3D cross product (`kCushionFriction = 0.25f`).
   - Tune `kSpinDrag` from `1.20f` to `15.0f` rad/s² so even a max-power (`10.0`), max-sidespin (`1.0`) shot (`50 rad/s`) settles within `~3.3s` instead of stalling `TurnPhase::InMotion` for >2 minutes, and snap residual `angVel.y` to `0.0f` when below `kAngRestThreshold` in the rest-snap block.
 - **`src/CueHitOverlay.hpp` & `src/CueHitOverlay.cpp`:**
   - Renders a compact dark translucent card with subtle gold border in the top-right corner, matching `HelpOverlay`'s visual style.
   - Draws a white filled cue ball circle with subtle outline ring, center crosshairs, and a red dot at `(centerX + spinSide * maxDotRadius, centerY - spinTop * maxDotRadius)`.
+  - Adds `drawPowerBar` along the right edge directly below the cue hit-point card (slim bottom-to-top green→yellow→red fill bar), while `computeAimPath` receives `0.0f` so the entire reflected aim line is dashed.
   - Reuses `shaders/overlay.vert` / `shaders/overlay.frag` and cleanly saves/restores OpenGL state (`GL_DEPTH_TEST`, `GL_CULL_FACE`, `GL_BLEND`, blend func).
 - **`src/main.cpp` & `src/HelpOverlay.cpp`:**
   - Replace `AppContext::spin` with `spinTop` and `spinSide`, clamped to the unit disk (`hypot(spinSide, spinTop) <= 1.0f`).

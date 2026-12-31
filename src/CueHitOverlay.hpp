@@ -16,5 +16,8 @@ struct CueHitOverlay
     // spinSide in [-1, 1] (+1 right), spinTop in [-1, 1] (+1 follow/top).
     void draw(Shader &shader, int windowW, int windowH,
               float spinSide, float spinTop) const;
+    // Vertical power fill bar aligned below the cue hit-point card along the right edge.
+    void drawPowerBar(Shader &shader, int windowW, int windowH,
+                      float power, float minPower, float maxPower) const;
     void destroy();
 };

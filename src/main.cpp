@@ -629,12 +629,13 @@ int main(int argc, char **argv)
                     physics.balls[i].radius
                 });
             }
-            const AimPathResult path = computeAimPath(cbPos, ctx.aimDir, ctx.power, AimPathConfig{}, obstacles);
+            const AimPathResult path = computeAimPath(cbPos, ctx.aimDir, 0.0f, AimPathConfig{}, obstacles);
             aimLine.updatePath(path.solidVerts, path.dashedVerts);
             aimLine.drawPath(line, ctx.projection * view);
         }
 
         cueHitOverlay.draw(overlay, ctx.windowW, ctx.windowH, ctx.spinSide, ctx.spinTop);
+        cueHitOverlay.drawPowerBar(overlay, ctx.windowW, ctx.windowH, ctx.power, 0.5f, 10.0f);
 
         if (ctx.showHelp) {
             helpOverlay.draw(overlay, ctx.windowW, ctx.windowH);
