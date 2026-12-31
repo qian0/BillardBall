@@ -204,7 +204,36 @@ AimPathResult computeAimPath(
         }
 
         // Stop immediately if we are already touching/inside a pocket or obstacle ball.
+        // Still enforce minLength (2 ball diameters by default) so the aim line stays visible.
+        const float minTarget = (config.minLength > 0.0f)
+            ? std::min(config.minLength, config.totalLength)
+            : 0.0f;
+
         if (tStop <= kEps && tStop <= tCushion + kEps) {
+            const float segLen = (traveled < minTarget) ? (minTarget - traveled) : 0.0f;
+            if (segLen > kEps) {
+                const float segEndDist = traveled + segLen;
+                if (solidLength > traveled + kEps) {
+                    const float sEnd = std::min(segEndDist, solidLength);
+                    if (sEnd > traveled + kEps) {
+                        const glm::vec2 p1 = pos + dir * (sEnd - traveled);
+                        result.solidVerts.push_back(toPoint3D(pos, config.lineY, minX, maxX, minZ, maxZ));
+                        result.solidVerts.push_back(toPoint3D(p1,  config.lineY, minX, maxX, minZ, maxZ));
+                    }
+                }
+                if (segEndDist > solidLength + kEps) {
+                    appendDashedSegment(
+                        result.dashedVerts,
+                        pos, dir,
+                        traveled, segEndDist,
+                        solidLength,
+                        config.dashLen, config.gapLen,
+                        config.lineY,
+                        minX, maxX, minZ, maxZ
+                    );
+                }
+                traveled = segEndDist;
+            }
             break;
         }
 
@@ -219,7 +248,10 @@ AimPathResult computeAimPath(
         }
 
         const bool hitTerminal = (tStop <= remaining + kEps && tStop <= tCushion + kTieEps);
-        const float segLen = std::min(tHit, remaining);
+        float segLen = std::min(tHit, remaining);
+        if (hitTerminal && traveled + segLen < minTarget) {
+            segLen = minTarget - traveled;
+        }
         const float segEndDist = traveled + segLen;
 
         // Solid portion: overlap of [traveled, segEndDist] with [0, solidLength].

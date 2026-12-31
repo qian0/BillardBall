@@ -363,6 +363,22 @@ static void testMissesOffAxisObstacleBall()
     CHECK(r.bounceCount >= 1);
 }
 
+static void testCloseTargetEnforcesMinLength()
+{
+    const glm::vec3 start(0.0f, Table::kBallR, 0.0f);
+    // Obstacle ball center-to-center distance = 0.25f -> contact distance = 0.05f (< 4 * kBallR = 0.40f).
+    const std::vector<AimObstacle> obs = {
+        { glm::vec2(0.25f, 0.0f), Table::kBallR }
+    };
+    const float expectedMin = 4.0f * Table::kBallR;
+    AimPathResult r = computeAimPath(start, glm::vec2(1.0f, 0.0f), 10.0f, AimPathConfig{}, obs);
+    CHECK(r.bounceCount == 0);
+    CHECK(std::abs(r.totalLength - expectedMin) < 1e-3f);
+    CHECK(std::abs(sumSegmentLengths(r.solidVerts) - expectedMin) < 1e-3f);
+    CHECK(r.dashedVerts.empty());
+    CHECK(r.solidVerts.size() == 2);
+}
+
 int main()
 {
     testTotalLengthStraightAndAngled();
@@ -377,6 +393,7 @@ int main()
     testStopsAtObstacleBallHeadOn();
     testStopsAtPocketEntry();
     testMissesOffAxisObstacleBall();
+    testCloseTargetEnforcesMinLength();
 
     if (gFailures > 0) {
         std::cerr << gFailures << " aim path test(s) failed\n";

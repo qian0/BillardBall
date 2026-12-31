@@ -25,6 +25,7 @@ struct AimObstacle
 struct AimPathConfig
 {
     float totalLength = Table::kLength;
+    float minLength   = 4.0f * Table::kBallR; // 2 ball diameters minimum when stopping at a close target
     float maxPower    = 10.0f;
     float dashLen     = 0.20f;
     float gapLen      = 0.15f;
