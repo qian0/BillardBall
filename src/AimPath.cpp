@@ -66,6 +66,24 @@ void appendDashedSegment(
     }
 }
 
+void reflectOnCushion(glm::vec2 &pos, glm::vec2 &dir,
+                      float tX, float tZ, float tieEps,
+                      float minX, float maxX, float minZ, float maxZ,
+                      int &bounces)
+{
+    const bool hitX = (tX <= tZ + tieEps);
+    const bool hitZ = (tZ <= tX + tieEps);
+    if (hitX) {
+        dir.x = -dir.x;
+        pos.x = (dir.x < 0.0f) ? maxX : minX;
+    }
+    if (hitZ) {
+        dir.y = -dir.y;
+        pos.y = (dir.y < 0.0f) ? maxZ : minZ;
+    }
+    ++bounces;
+}
+
 } // namespace
 
 AimPathResult computeAimPath(
@@ -132,20 +150,10 @@ AimPathResult computeAimPath(
         // Handle immediate boundary reflection (e.g., ball already resting on a cushion
         // aiming outward) without emitting a zero-length segment.
         if (tHit <= kEps) {
-            const bool hitX = (tX <= tZ + kTieEps);
-            const bool hitZ = (tZ <= tX + kTieEps);
-            if (hitX) {
-                dir.x = -dir.x;
-                pos.x = (dir.x < 0.0f) ? maxX : minX;
-            }
-            if (hitZ) {
-                dir.y = -dir.y;
-                pos.y = (dir.y < 0.0f) ? maxZ : minZ;
-            }
-            ++bounces;
-            if (bounces > config.maxBounces) {
+            if (bounces >= config.maxBounces) {
                 break;
             }
+            reflectOnCushion(pos, dir, tX, tZ, kTieEps, minX, maxX, minZ, maxZ, bounces);
             continue;
         }
 
@@ -181,25 +189,12 @@ AimPathResult computeAimPath(
         traveled  = segEndDist;
         remaining = config.totalLength - traveled;
 
-        if (remaining <= 1e-5f) {
+        if (remaining <= 1e-5f || bounces >= config.maxBounces) {
             break;
         }
 
         // Reflect off whichever cushion(s) were hit (both for corner hits).
-        const bool hitX = (tX <= tZ + kTieEps);
-        const bool hitZ = (tZ <= tX + kTieEps);
-        if (hitX) {
-            dir.x = -dir.x;
-            pos.x = (dir.x < 0.0f) ? maxX : minX;
-        }
-        if (hitZ) {
-            dir.y = -dir.y;
-            pos.y = (dir.y < 0.0f) ? maxZ : minZ;
-        }
-        ++bounces;
-        if (bounces >= config.maxBounces) {
-            break;
-        }
+        reflectOnCushion(pos, dir, tX, tZ, kTieEps, minX, maxX, minZ, maxZ, bounces);
     }
 
     result.totalLength = traveled;

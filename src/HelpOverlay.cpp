@@ -144,7 +144,10 @@ HelpOverlay HelpOverlay::create(const std::string &fontPath)
         chars
     );
     if (res <= 0) {
-        std::cerr << "[HelpOverlay] Warning: stbtt_BakeFontBitmap returned " << res << '\n';
+        std::cerr << "[HelpOverlay] Warning: stbtt_BakeFontBitmap failed (returned " << res
+                  << ") for font: " << fontPath << '\n';
+        delete[] chars;
+        return ov;
     }
 
     ov.bakedChars = chars;
@@ -176,28 +179,42 @@ void HelpOverlay::draw(Shader &shader, int windowW, int windowH) const
 
     const auto *chars = static_cast<const stbtt_bakedchar *>(bakedChars);
 
-    // Compute panel layout scaled gracefully if the window is small.
-    const float baseScale = std::min(1.0f, std::min(windowW / 900.0f, windowH / 560.0f));
-    const float textScale = std::max(0.65f, 0.90f * baseScale);
-    const float titleScale = textScale * 1.30f;
-
+    // Measure layout at unscaled size, then uniformly scale down if needed so the
+    // panel and text always fit cleanly inside the viewport (even when very small).
     constexpr size_t kRowCount = sizeof(kHelpRows) / sizeof(kHelpRows[0]);
-    float maxKeyW = 0.0f;
-    float maxDescW = 0.0f;
+    const float rawTextScale = 0.90f;
+    float rawMaxKeyW = 0.0f;
+    float rawMaxDescW = 0.0f;
     for (size_t i = 0; i < kRowCount; ++i) {
-        maxKeyW = std::max(maxKeyW, measureText(chars, kHelpRows[i].key, textScale));
-        maxDescW = std::max(maxDescW, measureText(chars, kHelpRows[i].desc, textScale));
+        rawMaxKeyW = std::max(rawMaxKeyW, measureText(chars, kHelpRows[i].key, rawTextScale));
+        rawMaxDescW = std::max(rawMaxDescW, measureText(chars, kHelpRows[i].desc, rawTextScale));
     }
 
-    const float padX = 28.0f * baseScale;
-    const float padY = 22.0f * baseScale;
-    const float colGap = 32.0f * baseScale;
-    const float rowH = 26.0f * textScale;
-    const float headerH = 38.0f * baseScale;
-    const float footerH = 28.0f * baseScale;
+    const float rawPadX = 28.0f;
+    const float rawPadY = 22.0f;
+    const float rawColGap = 32.0f;
+    const float rawRowH = 26.0f * rawTextScale;
+    const float rawHeaderH = 38.0f;
+    const float rawFooterH = 28.0f;
 
-    const float panelW = padX * 2.0f + maxKeyW + colGap + maxDescW;
-    const float panelH = padY * 2.0f + headerH + kRowCount * rowH + footerH;
+    const float rawPanelW = rawPadX * 2.0f + rawMaxKeyW + rawColGap + rawMaxDescW;
+    const float rawPanelH = rawPadY * 2.0f + rawHeaderH + kRowCount * rawRowH + rawFooterH;
+
+    const float availW = std::max(1.0f, static_cast<float>(windowW) - 16.0f);
+    const float availH = std::max(1.0f, static_cast<float>(windowH) - 16.0f);
+    const float baseScale = std::min(1.0f, std::min(availW / rawPanelW, availH / rawPanelH));
+    const float textScale = rawTextScale * baseScale;
+    const float titleScale = textScale * 1.30f;
+
+    const float maxKeyW = rawMaxKeyW * baseScale;
+    const float padX = rawPadX * baseScale;
+    const float padY = rawPadY * baseScale;
+    const float colGap = rawColGap * baseScale;
+    const float rowH = rawRowH * baseScale;
+    const float headerH = rawHeaderH * baseScale;
+
+    const float panelW = rawPanelW * baseScale;
+    const float panelH = rawPanelH * baseScale;
     const float panelX = (windowW - panelW) * 0.5f;
     const float panelY = (windowH - panelH) * 0.5f;
 
