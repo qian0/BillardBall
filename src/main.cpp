@@ -98,9 +98,13 @@ static void adjustSpin(AppContext &ctx, float dSide, float dTop)
 
 static void fireShot(AppContext &ctx, GLFWwindow *window)
 {
+    const float firedTop = ctx.spinTop;
+    const float firedSide = ctx.spinSide;
     ctx.game->beginShot(*ctx.physics);
     Physics::applyCueStrike(ctx.physics->balls[cueBallIndex(*ctx.game)],
-                            ctx.aimDir, ctx.power, ctx.spinTop, ctx.spinSide);
+                            ctx.aimDir, ctx.power, firedTop, firedSide);
+    ctx.spinTop = 0.0f;
+    ctx.spinSide = 0.0f;
     ctx.shotStartTime = glfwGetTime();
     ctx.nextStuckWarningTime = ctx.shotStartTime + 10.0;
     ctx.shotBallBallHits = 0;
@@ -110,7 +114,7 @@ static void fireShot(AppContext &ctx, GLFWwindow *window)
     if (ctx.debugMode) {
         std::cout << "[DEBUG] Shot fired: P" << (ctx.game->currentPlayer + 1)
                   << " power=" << ctx.power
-                  << " spin=(" << ctx.spinTop << ", " << ctx.spinSide << ")"
+                  << " spin=(" << firedTop << ", " << firedSide << ")"
                   << " aimDir=(" << ctx.aimDir.x << ", " << ctx.aimDir.y << ")\n";
     }
 }
