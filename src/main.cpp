@@ -16,6 +16,8 @@
 #include "Physics.hpp"
 #include "Audio.hpp"
 #include "AimLine.hpp"
+#include "AimPath.hpp"
+#include "HelpOverlay.hpp"
 #include "GameState.hpp"
 #include "Table.hpp"
 #include "util.hpp"
@@ -38,6 +40,7 @@ struct AppContext
     bool middleMouseDown = false;
     bool leftDragged = false;
     bool debugMode = false;
+    bool showHelp = false;
     double pressMouseX = 0.0;
     double pressMouseY = 0.0;
     double lastMouseX = 0.0;
@@ -114,12 +117,15 @@ static void confirmCuePlacement(AppContext &ctx, GLFWwindow *window)
     }
 }
 
-// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; W/S power; Up/Down spin; Space shoots.
+// GLFW keyboard callback — Esc quits; R restarts; D toggles debug; H toggles help; W/S power; Up/Down spin; Space shoots.
 static void onKey(GLFWwindow *window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     auto *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         glfwSetWindowShouldClose(window, GLFW_TRUE);
+    }
+    if (key == GLFW_KEY_H && action == GLFW_PRESS) {
+        ctx->showHelp = !ctx->showHelp;
     }
     if (key == GLFW_KEY_D && action == GLFW_PRESS) {
         ctx->debugMode = !ctx->debugMode;
@@ -370,7 +376,7 @@ int main(int argc, char **argv)
     std::cout << "OpenGL " << glGetString(GL_VERSION)
               << "  renderer: " << glGetString(GL_RENDERER) << '\n';
     std::cout << "Mouse=aim | LClick/Space=shoot | Scroll=zoom | Shift+Scroll/W/S=power | "
-                 "RDrag=orbit | MDrag/Shift+RDrag=pan | Up/Down=spin | R=restart | D=debug | Esc=quit\n";
+                 "RDrag=orbit | MDrag/Shift+RDrag=pan | Up/Down=spin | R=restart | D=debug | H=help | Esc=quit\n";
     if (debugMode) {
         std::cout << "[DEBUG] Debug logging ON\n";
     }
@@ -383,9 +389,10 @@ int main(int argc, char **argv)
     Camera camera(10.0f, 0.3f, 0.9f);
 
     // --- Scene ---
-    BallScene ballScene   = BallScene::create("assets/fonts/DejaVuSans-Bold.ttf");
-    TableScene tableScene = TableScene::create();
-    AimLine aimLine       = AimLine::create();
+    BallScene ballScene     = BallScene::create("assets/fonts/DejaVuSans-Bold.ttf");
+    TableScene tableScene   = TableScene::create();
+    AimLine aimLine         = AimLine::create();
+    HelpOverlay helpOverlay = HelpOverlay::create("assets/fonts/DejaVuSans-Bold.ttf");
 
     // --- Physics — seed positions from the static rack layout ---
     Physics physics;
@@ -446,6 +453,7 @@ int main(int argc, char **argv)
     Shader phong("shaders/phong.vert", "shaders/phong.frag");
     Shader flat("shaders/flat.vert",   "shaders/flat.frag");
     Shader line("shaders/line.vert",   "shaders/line.frag");
+    Shader overlay("shaders/overlay.vert", "shaders/overlay.frag");
 
     phong.use();
     phong.setInt("uTexture", 0);
@@ -532,11 +540,14 @@ int main(int argc, char **argv)
         ballScene.draw(phong, view, ctx.projection, kLightDir, camPos, physics.balls);
 
         if (game.phase == TurnPhase::Aiming) {
-            glm::vec3 cbPos = physics.balls[cueBallIndex(game)].pos;
-            glm::vec3 lineEnd = cbPos
-                + glm::vec3(ctx.aimDir.x, 0.0f, ctx.aimDir.y) * ctx.power * 0.4f;
-            aimLine.update(cbPos, lineEnd);
-            aimLine.draw(line, ctx.projection * view);
+            const glm::vec3 cbPos = physics.balls[cueBallIndex(game)].pos;
+            const AimPathResult path = computeAimPath(cbPos, ctx.aimDir, ctx.power);
+            aimLine.updatePath(path.solidVerts, path.dashedVerts);
+            aimLine.drawPath(line, ctx.projection * view);
+        }
+
+        if (ctx.showHelp) {
+            helpOverlay.draw(overlay, ctx.windowW, ctx.windowH);
         }
 
         glfwSwapBuffers(window);
@@ -544,6 +555,7 @@ int main(int argc, char **argv)
 
     physics.onCollision = nullptr;
     audio.shutdown();
+    helpOverlay.destroy();
     aimLine.destroy();
     ballScene.destroy();
     tableScene.destroy();
