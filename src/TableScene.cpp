@@ -22,6 +22,9 @@ static constexpr float kPocketGap = Table::kPocketR * 1.05f;
 static constexpr float kUnderSlabTopY    = -0.03f;
 static constexpr float kUnderSlabBottomY = -0.10f;
 
+// Half-width of each pocket opening cut out of the apron skirt (clears both bag and brass collar).
+static constexpr float kApronPocketGap = Table::kPocketR * 1.15f;
+
 static constexpr float kApronTopY    = -0.006f;
 static constexpr float kApronBottomY = -0.45f;
 static constexpr float kApronT       =  0.16f;
@@ -111,17 +114,26 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, underSlabY, 0.0f)));
     s.underSlab.draw();
 
-    // Hardwood apron skirt framing all 4 sides below the cushions
+    // Hardwood apron skirt notched around all 6 pockets so rails never slice into pocket bags/collars
     const float apronY      = (kApronTopY + kApronBottomY) * 0.5f;
     const float apronOuterX = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
     const float apronOuterZ = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
+    const float longApronX  = Table::kLength * 0.25f;
     shader.setVec3("uColor", kApronColor);
 
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY, -(apronOuterZ - kApronT * 0.5f))));
+    // North (-Z) apron segments
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-longApronX, apronY, -(apronOuterZ - kApronT * 0.5f))));
     s.longApron.draw();
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY,  (apronOuterZ - kApronT * 0.5f))));
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( longApronX, apronY, -(apronOuterZ - kApronT * 0.5f))));
     s.longApron.draw();
 
+    // South (+Z) apron segments
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-longApronX, apronY,  (apronOuterZ - kApronT * 0.5f))));
+    s.longApron.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( longApronX, apronY,  (apronOuterZ - kApronT * 0.5f))));
+    s.longApron.draw();
+
+    // West (-X) and East (+X) apron segments
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-(apronOuterX - kApronT * 0.5f), apronY, 0.0f)));
     s.shortApron.draw();
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( (apronOuterX - kApronT * 0.5f), apronY, 0.0f)));
@@ -187,13 +199,16 @@ TableScene TableScene::create()
     const float legHalfH        = (kLegTopY - kLegBottomY) * 0.5f;
     const float footPadHalfH    = (kFootPadTopY - kFootPadBottomY) * 0.5f;
 
+    const float longApronHalfX  = (Table::kLength * 0.5f - 2.0f * kApronPocketGap) * 0.5f;
+    const float shortApronHalfZ = Table::kWidth * 0.5f - kApronPocketGap;
+
     TableScene s;
     s.surface      = Mesh::quad(Table::kLength / 2.0f, Table::kWidth / 2.0f);
     s.longCushion  = Mesh::box(longHalfX, Table::kCushionH / 2.0f, Table::kCushionT / 2.0f);
     s.shortCushion = Mesh::box(Table::kCushionT / 2.0f, Table::kCushionH / 2.0f, shortHalfZ);
     s.underSlab    = Mesh::box(underSlabHalfX, underSlabHalfH, underSlabHalfZ);
-    s.longApron    = Mesh::box(apronOuterHalfX, apronHalfH, kApronT * 0.5f);
-    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, apronOuterHalfZ - kApronT);
+    s.longApron    = Mesh::box(longApronHalfX, apronHalfH, kApronT * 0.5f);
+    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, shortApronHalfZ);
     s.pocketBag    = Mesh::taperedCylinder(kPocketBagTopR, kPocketBagBottomR, bagHeight,
                                            kPocketSegments, false, true);
     s.pocketCollar = Mesh::taperedCylinder(kCollarR, kCollarR, collarHeight,
