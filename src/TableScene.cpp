@@ -18,12 +18,14 @@ static const glm::vec3 kFootPadColor   = {0.48f, 0.36f, 0.16f};   // brushed bra
 static constexpr float kPocketGap = Table::kPocketR * 1.05f;
 
 // Underside structure dimensions relative to the felt plane (Y = 0).
-static constexpr float kUnderSlabTopY    = -0.02f;
+// Every adjacent component is intentionally offset/inset to prevent z-fighting.
+static constexpr float kUnderSlabTopY    = -0.03f;
 static constexpr float kUnderSlabBottomY = -0.10f;
 
-static constexpr float kApronTopY    =  0.0f;
+static constexpr float kApronTopY    = -0.006f;
 static constexpr float kApronBottomY = -0.45f;
 static constexpr float kApronT       =  0.16f;
+static constexpr float kApronInset   =  0.01f; // slight rail overhang over the apron skirt
 
 static constexpr float kPocketBagTopY    = -0.02f;
 static constexpr float kPocketBagBottomY = -0.62f;
@@ -32,7 +34,7 @@ static constexpr float kPocketBagBottomR = Table::kPocketR * 0.72f;
 static constexpr int   kPocketSegments   = 24;
 
 static constexpr float kCollarTopY    = -0.015f;
-static constexpr float kCollarBottomY = -0.11f;
+static constexpr float kCollarBottomY = -0.115f;
 static constexpr float kCollarR       = Table::kPocketR * 1.14f;
 
 static constexpr float kLegTopY    = -0.40f;
@@ -41,7 +43,7 @@ static constexpr float kLegHalfW   =  0.19f;
 static constexpr float kLegInsetX  =  0.65f;
 static constexpr float kLegInsetZ  =  0.45f;
 
-static constexpr float kFootPadTopY    = -2.30f;
+static constexpr float kFootPadTopY    = -2.295f;
 static constexpr float kFootPadBottomY = -2.38f;
 static constexpr float kFootPadHalfW   =  0.21f;
 
@@ -110,19 +112,19 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     s.underSlab.draw();
 
     // Hardwood apron skirt framing all 4 sides below the cushions
-    const float apronY = (kApronTopY + kApronBottomY) * 0.5f;
-    const float outerX = Table::kLength * 0.5f + Table::kCushionT;
-    const float outerZ = Table::kWidth  * 0.5f + Table::kCushionT;
+    const float apronY      = (kApronTopY + kApronBottomY) * 0.5f;
+    const float apronOuterX = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
+    const float apronOuterZ = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
     shader.setVec3("uColor", kApronColor);
 
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY, -(outerZ - kApronT * 0.5f))));
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY, -(apronOuterZ - kApronT * 0.5f))));
     s.longApron.draw();
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY,  (outerZ - kApronT * 0.5f))));
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY,  (apronOuterZ - kApronT * 0.5f))));
     s.longApron.draw();
 
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-(outerX - kApronT * 0.5f), apronY, 0.0f)));
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-(apronOuterX - kApronT * 0.5f), apronY, 0.0f)));
     s.shortApron.draw();
-    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( (outerX - kApronT * 0.5f), apronY, 0.0f)));
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( (apronOuterX - kApronT * 0.5f), apronY, 0.0f)));
     s.shortApron.draw();
 
     // 6 tapered pocket drop bags and brass rim collars under every hole in Table::kPockets
@@ -172,22 +174,26 @@ TableScene TableScene::create()
     const float longHalfX  = (Table::kLength / 2.0f - 2.0f * kPocketGap) / 2.0f;
     const float shortHalfZ = Table::kWidth / 2.0f - kPocketGap;
 
-    const float outerHalfX = Table::kLength * 0.5f + Table::kCushionT;
-    const float outerHalfZ = Table::kWidth  * 0.5f + Table::kCushionT;
-    const float underSlabHalfH = (kUnderSlabTopY - kUnderSlabBottomY) * 0.5f;
-    const float apronHalfH     = (kApronTopY - kApronBottomY) * 0.5f;
-    const float bagHeight      = kPocketBagTopY - kPocketBagBottomY;
-    const float collarHeight   = kCollarTopY - kCollarBottomY;
-    const float legHalfH       = (kLegTopY - kLegBottomY) * 0.5f;
-    const float footPadHalfH   = (kFootPadTopY - kFootPadBottomY) * 0.5f;
+    const float apronOuterHalfX = Table::kLength * 0.5f + Table::kCushionT - kApronInset;
+    const float apronOuterHalfZ = Table::kWidth  * 0.5f + Table::kCushionT - kApronInset;
+    // Embed under-slab mid-way into the apron thickness: no coplanar faces with inner or
+    // outer apron walls and no daylight gap when viewed from below.
+    const float underSlabHalfX  = apronOuterHalfX - kApronT * 0.5f;
+    const float underSlabHalfZ  = apronOuterHalfZ - kApronT * 0.5f;
+    const float underSlabHalfH  = (kUnderSlabTopY - kUnderSlabBottomY) * 0.5f;
+    const float apronHalfH      = (kApronTopY - kApronBottomY) * 0.5f;
+    const float bagHeight       = kPocketBagTopY - kPocketBagBottomY;
+    const float collarHeight    = kCollarTopY - kCollarBottomY;
+    const float legHalfH        = (kLegTopY - kLegBottomY) * 0.5f;
+    const float footPadHalfH    = (kFootPadTopY - kFootPadBottomY) * 0.5f;
 
     TableScene s;
     s.surface      = Mesh::quad(Table::kLength / 2.0f, Table::kWidth / 2.0f);
     s.longCushion  = Mesh::box(longHalfX, Table::kCushionH / 2.0f, Table::kCushionT / 2.0f);
     s.shortCushion = Mesh::box(Table::kCushionT / 2.0f, Table::kCushionH / 2.0f, shortHalfZ);
-    s.underSlab    = Mesh::box(outerHalfX, underSlabHalfH, outerHalfZ);
-    s.longApron    = Mesh::box(outerHalfX, apronHalfH, kApronT * 0.5f);
-    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, outerHalfZ - kApronT);
+    s.underSlab    = Mesh::box(underSlabHalfX, underSlabHalfH, underSlabHalfZ);
+    s.longApron    = Mesh::box(apronOuterHalfX, apronHalfH, kApronT * 0.5f);
+    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, apronOuterHalfZ - kApronT);
     s.pocketBag    = Mesh::taperedCylinder(kPocketBagTopR, kPocketBagBottomR, bagHeight,
                                            kPocketSegments, false, true);
     s.pocketCollar = Mesh::taperedCylinder(kCollarR, kCollarR, collarHeight,
