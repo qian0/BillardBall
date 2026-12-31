@@ -5,11 +5,45 @@
 
 #include "Table.hpp"
 
-static const glm::vec3 kFeltColor    = {0.08f, 0.38f, 0.08f};
-static const glm::vec3 kCushionColor = {0.28f, 0.14f, 0.06f}; // matte hardwood rail
+static const glm::vec3 kFeltColor      = {0.08f, 0.38f, 0.08f};
+static const glm::vec3 kCushionColor   = {0.28f, 0.14f, 0.06f}; // matte hardwood rail
+static const glm::vec3 kUnderSlabColor = {0.08f, 0.085f, 0.095f}; // dark slate bed backing
+static const glm::vec3 kApronColor     = {0.22f, 0.105f, 0.045f}; // darker hardwood skirt
+static const glm::vec3 kPocketBagColor = {0.09f, 0.055f, 0.035f}; // dark leather drop cup
+static const glm::vec3 kCollarColor    = {0.42f, 0.30f, 0.14f};   // antique brass rim collar
+static const glm::vec3 kLegColor       = {0.20f, 0.095f, 0.04f};  // rich walnut leg
+static const glm::vec3 kFootPadColor   = {0.48f, 0.36f, 0.16f};   // brushed brass leveling foot
 
 // Half-width of each pocket opening cut out of the cushion rails.
 static constexpr float kPocketGap = Table::kPocketR * 1.05f;
+
+// Underside structure dimensions relative to the felt plane (Y = 0).
+static constexpr float kUnderSlabTopY    = -0.02f;
+static constexpr float kUnderSlabBottomY = -0.10f;
+
+static constexpr float kApronTopY    =  0.0f;
+static constexpr float kApronBottomY = -0.45f;
+static constexpr float kApronT       =  0.16f;
+
+static constexpr float kPocketBagTopY    = -0.02f;
+static constexpr float kPocketBagBottomY = -0.62f;
+static constexpr float kPocketBagTopR    = Table::kPocketR * 1.06f;
+static constexpr float kPocketBagBottomR = Table::kPocketR * 0.72f;
+static constexpr int   kPocketSegments   = 24;
+
+static constexpr float kCollarTopY    = -0.015f;
+static constexpr float kCollarBottomY = -0.11f;
+static constexpr float kCollarR       = Table::kPocketR * 1.14f;
+
+static constexpr float kLegTopY    = -0.40f;
+static constexpr float kLegBottomY = -2.30f;
+static constexpr float kLegHalfW   =  0.19f;
+static constexpr float kLegInsetX  =  0.65f;
+static constexpr float kLegInsetZ  =  0.45f;
+
+static constexpr float kFootPadTopY    = -2.30f;
+static constexpr float kFootPadBottomY = -2.38f;
+static constexpr float kFootPadHalfW   =  0.21f;
 
 static void uploadPocketUniforms(const Shader &shader)
 {
@@ -68,18 +102,98 @@ static void drawTableGeometry(const TableScene &s, Shader &shader,
     s.shortCushion.draw();
     shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( shortCushionX, cushionY, 0.0f)));
     s.shortCushion.draw();
+
+    // Dark slate under-slab backing right below the felt (prevents seeing through from underneath)
+    const float underSlabY = (kUnderSlabTopY + kUnderSlabBottomY) * 0.5f;
+    shader.setVec3("uColor", kUnderSlabColor);
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, underSlabY, 0.0f)));
+    s.underSlab.draw();
+
+    // Hardwood apron skirt framing all 4 sides below the cushions
+    const float apronY = (kApronTopY + kApronBottomY) * 0.5f;
+    const float outerX = Table::kLength * 0.5f + Table::kCushionT;
+    const float outerZ = Table::kWidth  * 0.5f + Table::kCushionT;
+    shader.setVec3("uColor", kApronColor);
+
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY, -(outerZ - kApronT * 0.5f))));
+    s.longApron.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, apronY,  (outerZ - kApronT * 0.5f))));
+    s.longApron.draw();
+
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(-(outerX - kApronT * 0.5f), apronY, 0.0f)));
+    s.shortApron.draw();
+    shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3( (outerX - kApronT * 0.5f), apronY, 0.0f)));
+    s.shortApron.draw();
+
+    // 6 tapered pocket drop bags and brass rim collars under every hole in Table::kPockets
+    const float bagCenterY    = (kPocketBagTopY + kPocketBagBottomY) * 0.5f;
+    const float collarCenterY = (kCollarTopY + kCollarBottomY) * 0.5f;
+
+    shader.setVec3("uColor", kPocketBagColor);
+    for (const auto &p : Table::kPockets) {
+        shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(p.x, bagCenterY, p.z)));
+        s.pocketBag.draw();
+    }
+
+    shader.setVec3("uColor", kCollarColor);
+    for (const auto &p : Table::kPockets) {
+        shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(p.x, collarCenterY, p.z)));
+        s.pocketCollar.draw();
+    }
+
+    // 4 sturdy wooden corner legs with brushed brass leveling foot pads
+    const float legX    = Table::kLength * 0.5f - kLegInsetX;
+    const float legZ    = Table::kWidth  * 0.5f - kLegInsetZ;
+    const float legY    = (kLegTopY + kLegBottomY) * 0.5f;
+    const float footY   = (kFootPadTopY + kFootPadBottomY) * 0.5f;
+    const glm::vec2 legPositions[4] = {
+        {-legX, -legZ},
+        { legX, -legZ},
+        {-legX,  legZ},
+        { legX,  legZ},
+    };
+
+    shader.setVec3("uColor", kLegColor);
+    for (const auto &pos : legPositions) {
+        shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(pos.x, legY, pos.y)));
+        s.leg.draw();
+    }
+
+    shader.setVec3("uColor", kFootPadColor);
+    for (const auto &pos : legPositions) {
+        shader.setMat4("uModel", glm::translate(glm::mat4(1.0f), glm::vec3(pos.x, footY, pos.y)));
+        s.footPad.draw();
+    }
 }
 
-// Creates the table surface and notched cushion meshes from Table constants.
+// Creates all table geometry meshes from Table constants.
 TableScene TableScene::create()
 {
     const float longHalfX  = (Table::kLength / 2.0f - 2.0f * kPocketGap) / 2.0f;
     const float shortHalfZ = Table::kWidth / 2.0f - kPocketGap;
 
+    const float outerHalfX = Table::kLength * 0.5f + Table::kCushionT;
+    const float outerHalfZ = Table::kWidth  * 0.5f + Table::kCushionT;
+    const float underSlabHalfH = (kUnderSlabTopY - kUnderSlabBottomY) * 0.5f;
+    const float apronHalfH     = (kApronTopY - kApronBottomY) * 0.5f;
+    const float bagHeight      = kPocketBagTopY - kPocketBagBottomY;
+    const float collarHeight   = kCollarTopY - kCollarBottomY;
+    const float legHalfH       = (kLegTopY - kLegBottomY) * 0.5f;
+    const float footPadHalfH   = (kFootPadTopY - kFootPadBottomY) * 0.5f;
+
     TableScene s;
     s.surface      = Mesh::quad(Table::kLength / 2.0f, Table::kWidth / 2.0f);
     s.longCushion  = Mesh::box(longHalfX, Table::kCushionH / 2.0f, Table::kCushionT / 2.0f);
     s.shortCushion = Mesh::box(Table::kCushionT / 2.0f, Table::kCushionH / 2.0f, shortHalfZ);
+    s.underSlab    = Mesh::box(outerHalfX, underSlabHalfH, outerHalfZ);
+    s.longApron    = Mesh::box(outerHalfX, apronHalfH, kApronT * 0.5f);
+    s.shortApron   = Mesh::box(kApronT * 0.5f, apronHalfH, outerHalfZ - kApronT);
+    s.pocketBag    = Mesh::taperedCylinder(kPocketBagTopR, kPocketBagBottomR, bagHeight,
+                                           kPocketSegments, false, true);
+    s.pocketCollar = Mesh::taperedCylinder(kCollarR, kCollarR, collarHeight,
+                                           kPocketSegments, false, true);
+    s.leg          = Mesh::box(kLegHalfW, legHalfH, kLegHalfW);
+    s.footPad      = Mesh::box(kFootPadHalfW, footPadHalfH, kFootPadHalfW);
     return s;
 }
 
@@ -121,4 +235,11 @@ void TableScene::destroy()
     surface.destroy();
     longCushion.destroy();
     shortCushion.destroy();
+    underSlab.destroy();
+    longApron.destroy();
+    shortApron.destroy();
+    pocketBag.destroy();
+    pocketCollar.destroy();
+    leg.destroy();
+    footPad.destroy();
 }

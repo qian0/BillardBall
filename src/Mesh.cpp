@@ -176,6 +176,95 @@ Mesh Mesh::box(float halfW, float halfH, float halfD)
     return uploadFlatMesh(vertices, indices);
 }
 
+// Generates a tapered cylinder (frustum) centered at the origin along the Y axis.
+// Vertices are position-only for use with the flat shader (normals derived via dFdx/dFdy).
+Mesh Mesh::taperedCylinder(float topR, float bottomR, float height, int segments,
+                           bool capTop, bool capBottom)
+{
+    const float yTop =  height * 0.5f;
+    const float yBot = -height * 0.5f;
+
+    std::vector<float> vertices;
+    std::vector<unsigned int> indices;
+
+    vertices.reserve((segments * 2 + 2) * 3);
+    indices.reserve(segments * (6 + (capTop ? 3 : 0) + (capBottom ? 3 : 0)));
+
+    // Ring vertices: even index = top ring, odd index = bottom ring.
+    for (int i = 0; i < segments; ++i)
+    {
+        const float theta = 2.0f * static_cast<float>(M_PI) * static_cast<float>(i) / static_cast<float>(segments);
+        const float c = std::cos(theta);
+        const float s = std::sin(theta);
+
+        vertices.push_back(topR * c);
+        vertices.push_back(yTop);
+        vertices.push_back(topR * s);
+
+        vertices.push_back(bottomR * c);
+        vertices.push_back(yBot);
+        vertices.push_back(bottomR * s);
+    }
+
+    // Side faces wound CCW from outside so dFdx/dFdy produces outward normals.
+    for (int i = 0; i < segments; ++i)
+    {
+        const unsigned int next = static_cast<unsigned int>((i + 1) % segments);
+        const unsigned int t0 = static_cast<unsigned int>(i) * 2;
+        const unsigned int b0 = t0 + 1;
+        const unsigned int t1 = next * 2;
+        const unsigned int b1 = t1 + 1;
+
+        indices.push_back(t0);
+        indices.push_back(t1);
+        indices.push_back(b0);
+
+        indices.push_back(t1);
+        indices.push_back(b1);
+        indices.push_back(b0);
+    }
+
+    if (capTop)
+    {
+        const unsigned int centerIdx = static_cast<unsigned int>(vertices.size() / 3);
+        vertices.push_back(0.0f);
+        vertices.push_back(yTop);
+        vertices.push_back(0.0f);
+
+        for (int i = 0; i < segments; ++i)
+        {
+            const unsigned int next = static_cast<unsigned int>((i + 1) % segments);
+            const unsigned int t0 = static_cast<unsigned int>(i) * 2;
+            const unsigned int t1 = next * 2;
+            // CCW when viewed from above (+Y)
+            indices.push_back(centerIdx);
+            indices.push_back(t1);
+            indices.push_back(t0);
+        }
+    }
+
+    if (capBottom)
+    {
+        const unsigned int centerIdx = static_cast<unsigned int>(vertices.size() / 3);
+        vertices.push_back(0.0f);
+        vertices.push_back(yBot);
+        vertices.push_back(0.0f);
+
+        for (int i = 0; i < segments; ++i)
+        {
+            const unsigned int next = static_cast<unsigned int>((i + 1) % segments);
+            const unsigned int b0 = static_cast<unsigned int>(i) * 2 + 1;
+            const unsigned int b1 = next * 2 + 1;
+            // CCW when viewed from below (-Y)
+            indices.push_back(centerIdx);
+            indices.push_back(b0);
+            indices.push_back(b1);
+        }
+    }
+
+    return uploadFlatMesh(vertices, indices);
+}
+
 // Binds the VAO and issues an indexed draw call for the full mesh.
 void Mesh::draw() const
 {
