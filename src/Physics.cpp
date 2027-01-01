@@ -133,7 +133,7 @@ void Physics::step()
 
     // Cushion plane reflections with tangential spin (english) coupling — resolved before
     // sphere-sphere so balls cannot be pushed out of bounds by a collision impulse in the same step.
-    constexpr float kCushionFriction = 0.25f;
+    constexpr float kCushionFriction = 0.12f;
     auto applyCushionBounce = [&](BallState &b, const glm::vec3 &inwardNormal, float &normalVel) {
         const float incomingSpeed = std::max(0.0f, -glm::dot(b.vel, inwardNormal));
         const float normalSign = (inwardNormal.x != 0.0f ? inwardNormal.x : inwardNormal.z);
